@@ -1,0 +1,82 @@
+@import "tailwindcss";
+
+body {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  background: #fafbf8;
+  color: #14272b;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.brand {
+  width: 28px;
+  height: 30px;
+  margin-right: 10px;
+  border: 7px solid #087567;
+  border-radius: 3px 50% 50% 3px;
+  transform: skew(-10deg);
+}
+
+main {
+  margin-block: auto;
+  padding-block: clamp(3rem, 10vh, 8rem) 4rem;
+}
+
+h1 {
+  font-size: clamp(2.15rem, 6.1vw, 4.8rem);
+  line-height: 1.08;
+  letter-spacing: -0.064em;
+  text-wrap: balance;
+}
+
+h1 span { color: #087567; }
+
+.question {
+  background: white;
+  border: 1px solid #cedbd6;
+  border-radius: 20px;
+  box-shadow: 0 12px 35px #1639320a, 0 3px 6px #16393206;
+}
+
+:disabled { cursor: not-allowed; opacity: 1; }
+
+.branches {
+  height: clamp(8rem, 22vh, 16rem);
+  display: flex;
+  justify-content: center;
+  background: radial-gradient(#b2ccc4 1px, transparent 1px) center / 20px 20px;
+  mask-image: linear-gradient(transparent, black 55%);
+}
+
+.branches div {
+  position: relative;
+  width: 1px;
+  background: #5daca0;
+}
+
+.branches div:first-child,
+.branches div:last-child {
+  width: 26%;
+  height: 65%;
+  align-self: end;
+  background: transparent;
+  border: 1px solid #5daca0;
+  border-bottom: 0;
+  border-right: 0;
+  border-top-left-radius: 36px;
+}
+
+.branches div:last-child { transform: scaleX(-1); }
+
+.branches div::after {
+  content: "";
+  position: absolute;
+  top: 53%;
+  left: -5px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #087567;
+  box-shadow: 0 0 0 5px #fafbf8, 0 0 0 6px #91c5ba;
+}
