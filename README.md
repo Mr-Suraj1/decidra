@@ -6,7 +6,7 @@ Technical decisions, backed by sources you can check.
 
 Decidra will turn a developer’s question into a decision brief with numbered sources and explicit warnings for unsupported claims.
 
-**Session 1 of 8 · Scaffold only.** The landing page and [health endpoint](https://decidra-sooty.vercel.app/api/health) are live on Vercel. The question form is disabled. `POST /api/research` returns HTTP 501 until Session 5.
+**Session 2 of 8 · Structured search.** The Tavily module validates, deduplicates, ranks and numbers sources. Offline fixtures cover successes and failures. The live demo still has a disabled form and a [health endpoint](https://decidra-sooty.vercel.app/api/health). `POST /api/research` returns HTTP 501 until Session 5.
 
 ## Local setup
 
@@ -28,21 +28,21 @@ Next.js App Router, React, TypeScript, Tailwind CSS and Zod in one Vercel projec
 
 - `npm run dev` starts the development server.
 - `npm run lint` checks source files with ESLint.
-- `npm test` runs the Vitest smoke test once.
+- `npm test` runs the health, schema and search tests offline.
 - `npm run build` builds the production app.
 - `npm start` serves the production build.
 
 ## Project structure
 
 - `app/` contains the page, layout and API routes.
-- `components/` and `lib/research/` reserve the UI and research modules for later sessions.
-- `tests/` contains the health check. `evals/` reserves the benchmark dataset.
+- `components/` reserves the UI. `lib/research/` contains the schemas, errors and search module.
+- `tests/` contains the offline suite. `evals/` reserves the benchmark dataset.
 - `docs/` contains the [PRD](docs/PRD.md) and [architecture notes](docs/architecture.md).
 
 ## Roadmap
 
 - [x] 1. Restructure, scaffold and verify the first Vercel deployment
-- [ ] 2. Define models and rank structured search results
+- [x] 2. Define models and rank structured search results
 - [ ] 3. Generate cited briefs and Markdown
 - [ ] 4. Verify citations and flag unsupported claims
 - [ ] 5. Stream research progress and terminal states
