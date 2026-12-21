@@ -37,21 +37,31 @@ async function readBody(request: Request) {
 export async function POST(request: Request) {
   const input = await readBody(request);
   if (input instanceof Response) return input;
-  const openaiKey = request.headers.get("x-openai-key")?.trim();
+  const provider = request.headers.get("x-model-provider") ?? "gemini";
+  if (provider !== "gemini" && provider !== "openai") {
+    return Response.json({
+      errorCode: "invalid_input", message: "Choose gemini or openai for x-model-provider.",
+    }, { status: 400 });
+  }
+  const header = `x-${provider}-key`;
+  const modelKey = request.headers.get(header)?.trim();
   const tavilyKey = request.headers.get("x-tavily-key")?.trim();
-  if (!openaiKey || !tavilyKey) {
-    const missing = [!openaiKey && "x-openai-key", !tavilyKey && "x-tavily-key"].filter(Boolean);
+  if (!modelKey || !tavilyKey) {
+    const missing = [!modelKey && header, !tavilyKey && "x-tavily-key"].filter(Boolean);
     return Response.json({
       errorCode: "missing_api_key", message: `Missing required headers: ${missing.join(", ")}.`,
     }, { status: 400 });
   }
 
+  const model = provider === "gemini"
+    ? { provider, geminiKey: modelKey } as const
+    : { provider, openaiKey: modelKey } as const;
   const disconnect = new AbortController();
   const signal = AbortSignal.any([request.signal, disconnect.signal]);
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      for await (const event of runResearchPipeline({ input, openaiKey, tavilyKey, signal })) {
+      for await (const event of runResearchPipeline({ input, ...model, tavilyKey, signal })) {
         if (disconnect.signal.aborted) return;
         controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
       }

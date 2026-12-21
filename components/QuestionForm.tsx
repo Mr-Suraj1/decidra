@@ -29,7 +29,7 @@ export default function QuestionForm({ keys, changeKeys, run, error, retry, runn
     options: options.trim() ? options.split(",") : undefined,
   });
   const invalid = (field: string) => parsed.error?.issues.some(issue => issue.path[0] === field);
-  const ready = !running && parsed.success && !!keys.openai.trim() && !!keys.tavily.trim();
+  const ready = !running && parsed.success && !!keys.modelKey.trim() && !!keys.tavily.trim();
 
   return (
     <>

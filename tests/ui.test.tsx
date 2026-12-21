@@ -49,6 +49,7 @@ function setup() {
   const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
   function fill() {
     change("Decision question", brief.question);
+    change("Model provider", "openai");
     change("OpenAI API key", "fixture-openai");
     change("Tavily API key", "fixture-tavily");
   }
@@ -66,6 +67,7 @@ test("examples only fill the question and both keys are required", () => {
   fireEvent.click(screen.getByText(/Should we migrate/));
   expect((screen.getByLabelText("Decision question") as HTMLTextAreaElement).value).toContain("Next.js");
   expect(fetchFn).not.toHaveBeenCalled();
+  change("Model provider", "openai");
   change("OpenAI API key", "fixture");
   expect(generate.disabled).toBe(true);
   change("Tavily API key", "fixture");
@@ -141,4 +143,27 @@ test.each([400, 413])("HTTP %i restores editable form with inline error", async 
   fireEvent.click(generate);
   expect(await screen.findByRole("alert")).toBeTruthy();
   expect(generate.disabled).toBe(false);
+});
+
+test("switches key links, clears the old credential and sends only the selected key", async () => {
+  const { generate, change, fetchFn, emit } = setup();
+  expect(screen.getByRole("link", { name: /free Gemini/ }).getAttribute("href"))
+    .toBe("https://aistudio.google.com/apikey");
+  change("Gemini API key", "first-fixture");
+  change("Model provider", "openai");
+  expect((screen.getByLabelText("OpenAI API key") as HTMLInputElement).value).toBe("");
+  expect(screen.getByRole("link", { name: /OpenAI/ }).getAttribute("href")).toBe("https://platform.openai.com/");
+  change("OpenAI API key", "second-fixture");
+  change("Model provider", "gemini");
+  expect((screen.getByLabelText("Gemini API key") as HTMLInputElement).value).toBe("");
+  change("Decision question", brief.question);
+  change("Gemini API key", "gemini-fixture");
+  change("Tavily API key", "tavily-fixture");
+  fireEvent.click(generate);
+  await emit(output, success);
+  const init = fetchFn.mock.calls[0][1];
+  expect(init?.headers).toMatchObject({ "x-model-provider": "gemini", "x-gemini-key": "gemini-fixture" });
+  expect(init?.headers).not.toHaveProperty("x-openai-key");
+  expect(screen.getByText(/Gemini free tier: \$0/)).toBeTruthy();
+  expect(localStorage.length + sessionStorage.length).toBe(0);
 });

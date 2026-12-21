@@ -10,6 +10,8 @@
 
 ### Changelog
 
+- **Session 6.5:** Gemini 3.5 Flash-Lite is now the default for synthesis and review. The owner's OpenAI credits ran out, and a free-tier key lowers the barrier for visitors. OpenAI remains optional. Visitors supply their selected model key and a Tavily key.
+
 - **v1.2 (20 Dec 2026):** Project renamed ResearchMind → **Decidra** with tagline "Technical decisions, backed by sources you can check." Portfolio project; name collision accepted by owner (see Name note above).
 - **v1.1 (20 Dec 2026):** UI/hosting decision changed from Streamlit to **Next.js full-stack on Vercel** (owner decision). Reason: Streamlit Community Cloud apps sleep after ~12 hours without traffic and show visitors a wake-up screen, and the UI cannot reach product quality. With Next.js API routes there is no separate server to sleep, the UI is fully custom, and hosting stays free. The pipeline moves from Python/LangChain to TypeScript with direct provider API calls. Plan grows from 7 sessions / 12–15 hours to 8 sessions / 15–18 hours.
 - **v1.0 (20 Dec 2026):** Initial PRD. Narrowed the product from generic multi-agent research to source-backed technical decision briefs.

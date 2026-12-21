@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { Keys } from "../components/KeySettings";
 import QuestionForm from "../components/QuestionForm";
 import ProgressSteps, { type Progress } from "../components/ProgressSteps";
 import SourceList from "../components/SourceList";
@@ -35,7 +36,7 @@ function update(current: Run, event: RunEvent): Run {
 }
 
 export default function Home() {
-  const [keys, setKeys] = useState({ openai: "", tavily: "" });
+  const [keys, setKeys] = useState<Keys>({ provider: "gemini", modelKey: "", tavily: "" });
   const [run, setRun] = useState<Run>();
   const [error, setError] = useState("");
   const [active, setActive] = useState("");
@@ -75,7 +76,8 @@ export default function Home() {
         signal: controller.signal,
         headers: {
           "Content-Type": "application/json",
-          "x-openai-key": keys.openai.trim(),
+          "x-model-provider": keys.provider,
+          [`x-${keys.provider}-key`]: keys.modelKey.trim(),
           "x-tavily-key": keys.tavily.trim(),
         },
         body: JSON.stringify(input),
@@ -85,7 +87,7 @@ export default function Home() {
         const issue = await response.json().catch(() => null);
         if (controller.signal.aborted) return;
         setError(response.status === 413 ? "Request too large. Shorten your context or options."
-          : issue?.errorCode === "missing_api_key" ? "Enter both OpenAI and Tavily API keys."
+          : issue?.errorCode === "missing_api_key" ? "Enter both your model provider and Tavily API keys."
           : response.status === 400 ? "Check your question, context and options."
           : "Could not start research. Please try again.");
         setRun(undefined);
@@ -131,7 +133,7 @@ export default function Home() {
       <main className={run ? "workspace" : ""}>
         <div className="intro">
           <h1>Technical decisions,<br /> backed by <em>sources you can check.</em></h1>
-          {!run && <p>Bring your OpenAI and Tavily keys. Decidra searches the web, drafts a cited decision brief and checks each finding against its sources.</p>}
+          {!run && <p>Bring a Gemini or OpenAI key and a Tavily key. Decidra searches the web, drafts a cited decision brief and checks each finding against its sources.</p>}
         </div>
         {run && <>
           <div className="row toolbar">
@@ -139,7 +141,7 @@ export default function Home() {
             {running ? <button onClick={() => interrupt("Run cancelled.")}>Cancel</button>
               : <button onClick={reset}><Icon name="plus" /> New decision</button>}
           </div>
-          <ProgressSteps progress={run.progress} result={run.result} interrupted={run.interrupted} />
+          <ProgressSteps provider={keys.provider} progress={run.progress} result={run.result} interrupted={run.interrupted} />
           {run.result?.status === "partial" && (
             <button className="textButton" onClick={() => {
               if (lastInput.current) void start(lastInput.current);

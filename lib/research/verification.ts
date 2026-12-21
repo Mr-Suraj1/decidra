@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ResearchError } from "./errors";
 import type { DecisionBrief, Finding } from "./models";
-import { openAIModel, reportUsage, requestJson, type UsageHandler } from "./providers";
+import { requestStructured, type ModelOptions } from "./model-provider";
 
 export function validateCitations(brief: DecisionBrief) {
   const known = new Set(brief.sources.map(source => source.id));
@@ -41,13 +41,6 @@ export function validateCitations(brief: DecisionBrief) {
   };
 }
 
-const completionSchema = z.object({
-  choices: z.array(z.object({
-    finish_reason: z.literal("stop"),
-    message: z.object({ content: z.string(), refusal: z.null().optional() }),
-  })).length(1),
-});
-
 const reviewSchema = z.strictObject({
   verdicts: z.array(z.strictObject({
     index: z.number().int().nonnegative(),
@@ -65,20 +58,11 @@ reason naming the relevant cited IDs (e.g. S1). Never introduce new IDs or
 claims, rewrite a finding, or give a numeric score.`;
 
 // Validate the entire response before applying any verdict, even if returned out of order.
-function parseVerdicts(payload: unknown, findings: Finding[]) {
-  const completion = completionSchema.safeParse(payload);
-  if (!completion.success) throw new ResearchError("invalid_provider_response");
-  let content: unknown;
-  try {
-    content = JSON.parse(completion.data.choices[0].message.content);
-  } catch {
+function parseVerdicts(review: z.infer<typeof reviewSchema>, findings: Finding[]) {
+  if (review.verdicts.length !== findings.length) {
     throw new ResearchError("invalid_provider_response");
   }
-  const review = reviewSchema.safeParse(content);
-  if (!review.success || review.data.verdicts.length !== findings.length) {
-    throw new ResearchError("invalid_provider_response");
-  }
-  const ordered = review.data.verdicts.sort((a, b) => a.index - b.index);
+  const ordered = review.verdicts.sort((a, b) => a.index - b.index);
   for (const [index, item] of ordered.entries()) {
     const referenced = item.reason.match(/\bS\d+\b/gi);
     if (
@@ -93,13 +77,9 @@ function parseVerdicts(payload: unknown, findings: Finding[]) {
 
 type ReviewRequest = {
   brief: DecisionBrief;
-  apiKey?: string;
-  fetchFn?: typeof fetch;
-  signal?: AbortSignal;
-  onUsage?: UsageHandler;
-};
+} & ModelOptions;
 
-export async function reviewBrief({ brief, apiKey, fetchFn = fetch, signal, onUsage }: ReviewRequest) {
+export async function reviewBrief({ brief, apiKey, ...options }: ReviewRequest) {
   const checked = validateCitations(brief);
   const key = apiKey?.trim();
   if (!key) throw new ResearchError("missing_api_key");
@@ -118,32 +98,10 @@ export async function reviewBrief({ brief, apiKey, fetchFn = fetch, signal, onUs
 
   try {
     if (/\s/.test(key)) throw new ResearchError("invalid_api_key");
-    const body = JSON.stringify({
-      model: openAIModel.name,
-      messages: [
-        { role: "system", content: instructions },
-        { role: "user", content: JSON.stringify(evidence) },
-      ],
-      response_format: {
-        type: "json_schema",
-        json_schema: {
-          name: "evidence_review",
-          strict: true,
-          schema: z.toJSONSchema(reviewSchema, { target: "draft-7" }),
-        },
-      },
+    const review = await requestStructured({
+      ...options, key, instructions, input: evidence, name: "evidence_review", schema: reviewSchema,
     });
-    const payload = await requestJson(requestSignal =>
-      fetchFn("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        redirect: "error",
-        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-        body,
-        signal: requestSignal,
-      }), signal, 60_000);
-
-    reportUsage(payload, onUsage);
-    const verdicts = parseVerdicts(payload, findings);
+    const verdicts = parseVerdicts(review, findings);
     const reviewed: DecisionBrief = { ...checked.brief, reasons: [], risks: [] };
     for (const { index, verdict, reason } of verdicts) {
       const finding = findings[index];

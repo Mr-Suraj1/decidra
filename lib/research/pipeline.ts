@@ -13,16 +13,18 @@ export { RunEventSchema, type RunEvent } from "./events";
 const stages = { search: searchSources, synthesis: synthesizeBrief, verification: reviewBrief };
 type PipelineRequest = {
   input: ResearchInput;
-  openaiKey: string;
   tavilyKey: string;
   signal?: AbortSignal;
   deadlineMs?: number;
   stages?: typeof stages;
-};
+} & (
+  | { provider?: "openai"; openaiKey: string }
+  | { provider: "gemini"; geminiKey: string }
+);
 
 // Pull one validated event at a time. A new generator is the only way to retry a run.
 export async function* runResearchPipeline({
-  input, openaiKey, tavilyKey, signal: external, deadlineMs = 120_000, stages: run = stages,
+  input, tavilyKey, signal: external, deadlineMs = 120_000, stages: run = stages, ...model
 }: PipelineRequest): AsyncGenerator<RunEvent> {
   const start = performance.now();
   const deadline = new AbortController();
@@ -41,6 +43,8 @@ export async function* runResearchPipeline({
     return value;
   }
 
+  const provider = model.provider ?? "openai";
+  const apiKey = model.provider === "gemini" ? model.geminiKey : model.openaiKey;
   let cost: number | undefined;
   const onUsage: UsageHandler = usage => {
     const cached = usage.prompt_tokens_details?.cached_tokens ?? 0;
@@ -74,11 +78,11 @@ export async function* runResearchPipeline({
     yield complete();
 
     yield begin("synthesis");
-    const draft = await attempt(() => run.synthesis({ input, sources, apiKey: openaiKey, signal, onUsage }));
+    const draft = await attempt(() => run.synthesis({ input, sources, apiKey, provider, signal, onUsage }));
     yield complete();
 
     yield begin("verification");
-    const review = await attempt(() => run.verification({ brief: draft, apiKey: openaiKey, signal, onUsage }));
+    const review = await attempt(() => run.verification({ brief: draft, apiKey, provider, signal, onUsage }));
     const { brief } = review;
     const markdown = renderBriefMarkdown(brief);
     yield complete();

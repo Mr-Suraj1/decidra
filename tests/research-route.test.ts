@@ -10,7 +10,7 @@ const pipeline = vi.mocked(runResearchPipeline);
 beforeEach(() => { pipeline.mockReset(); });
 
 const body = JSON.stringify({ question: " Upgrade? " });
-const headers = { "x-openai-key": "fixture-a", "x-tavily-key": "fixture-b" };
+const headers = { "x-model-provider": "openai", "x-openai-key": "fixture-a", "x-tavily-key": "fixture-b" };
 function post(payload = body, extra: Record<string, string> = {}) {
   return POST(new Request("https://example.test/api/research", {
     method: "POST", headers: { ...headers, ...extra }, body: payload,
@@ -73,4 +73,18 @@ test("cancelling the response aborts provider work", async () => {
   const response = await post();
   await response.body!.cancel();
   expect(pipeline.mock.calls[0][0].signal?.aborted).toBe(true);
+});
+
+test.each([undefined, "gemini", "unknown"])("validates provider %s and its own key", async provider => {
+  const requestHeaders = new Headers(headers);
+  if (provider) requestHeaders.set("x-model-provider", provider);
+  else requestHeaders.delete("x-model-provider");
+  const response = await POST(new Request("https://example.test/api/research", {
+    method: "POST", headers: requestHeaders, body,
+  }));
+  expect(response.status).toBe(400);
+  expect(await response.json()).toMatchObject(provider === "unknown"
+    ? { errorCode: "invalid_input" }
+    : { errorCode: "missing_api_key", message: expect.stringContaining("x-gemini-key") });
+  expect(pipeline).not.toHaveBeenCalled();
 });

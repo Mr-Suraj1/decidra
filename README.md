@@ -6,20 +6,28 @@ Technical decisions, backed by sources you can check.
 
 Decidra will turn a developer’s question into a decision brief with numbered sources and explicit warnings for unsupported claims.
 
-**Session 6 of 8 · Product UI.** Enter a decision question or choose an example, then add any relevant context and options.
-Supply your own OpenAI and Tavily keys and select **Generate decision brief**. Keys stay in page memory between decisions until you clear them or reload.
+**Session 6.5 · Model provider choice.** Enter a decision question or choose an example, then add any relevant context and options.
+
+Gemini is the default. In [Google AI Studio](https://aistudio.google.com/apikey), create an API key for a free-tier project and enter it in the Gemini field. No card is required for the free tier. Check [your project limits](https://aistudio.google.com/rate-limit) before running multiple briefs.
+
+You can also select OpenAI and enter a [funded API key](https://platform.openai.com/). Switching providers clears the model key. Both choices require a Tavily key. Keys stay in page memory until cleared or reloaded. Select **Generate decision brief** to run.
 Follow progress, select a citation to inspect its source, and download the brief as Markdown.
 
 ## Research API
 
-Send `POST /api/research` with a JSON body containing a required `question`, optional `context` and optional `options` array. Supply both `x-openai-key` and `x-tavily-key` headers on every request. The route uses only those headers. Invalid input or missing keys return HTTP 400. Bodies over 16 KiB return 413.
+Send `POST /api/research` with a JSON body containing a required `question`, optional `context` and optional `options` array. Always send `x-tavily-key` and the selected model key.
+
+- Gemini (`gemini-3.5-flash-lite`) uses `x-gemini-key`. Set `x-model-provider` to `gemini` or omit it.
+- OpenAI (`gpt-5.4-mini`) uses `x-openai-key` and requires `x-model-provider: openai`.
+
+The route uses request headers only. Invalid providers, invalid input and missing keys return HTTP 400. Bodies over 16 KiB return 413.
 
 Read `application/x-ndjson` one JSON object per line. A stream begins with `run_started`. Each stage emits `stage_started` and, on completion, `stage_completed`. Search emits `sources_found` before synthesis. A `brief_ready` event includes the brief and its Markdown.
 
 - `run_completed` reports `success` or `partial`. Partial results include a reason when review is unavailable or no supported reasons remain.
 - `run_failed` reports `failed`, the stage, code and safe message. Fewer than five sources ends the run with the available sources attached.
 
-The terminal event reports latency and, when supplied, estimated USD for reported OpenAI token usage only. The run deadline is 120 seconds. Disconnecting cancels work. Retry with a new POST.
+The terminal event reports latency and estimates OpenAI cost from reported token usage. The UI shows the Gemini free-tier price ($0). Decidra cannot detect your billing tier. Paid Gemini usage and Tavily charges are excluded. The run deadline is 120 seconds. Disconnecting cancels work. Retry with a new POST.
 
 ## Local setup
 
