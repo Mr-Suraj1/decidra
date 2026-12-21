@@ -1,36 +1,14 @@
-import { z } from "zod";
-import { messages, ResearchError, type ResearchErrorCode } from "./errors";
-import { DecisionBriefSchema, RunResultSchema, SourceRecordSchema, type ResearchInput } from "./models";
+import type { z } from "zod";
+import { messages, ResearchError } from "./errors";
+import { type ResearchInput } from "./models";
 import { openAIModel, type UsageHandler } from "./providers";
 import { renderBriefMarkdown } from "./rendering";
 import { searchSources } from "./search";
 import { synthesizeBrief } from "./synthesis";
 import { reviewBrief } from "./verification";
 
-const stageSchema = z.enum(["search", "synthesis", "verification"]);
-const sourcesSchema = SourceRecordSchema.array();
-const metrics = RunResultSchema.pick({ latencySeconds: true, costEstimate: true }).shape;
-const reason = {
-  errorCode: z.enum(Object.keys(messages) as ResearchErrorCode[]),
-  message: z.string().min(1),
-};
-
-export const RunEventSchema = z.union([
-  z.strictObject({ type: z.literal("run_started") }),
-  z.strictObject({ type: z.literal("stage_started"), stage: stageSchema }),
-  z.strictObject({ type: z.literal("sources_found"), sources: sourcesSchema }),
-  z.strictObject({
-    type: z.literal("stage_completed"), stage: stageSchema, durationMs: z.number().nonnegative(),
-  }),
-  z.strictObject({ type: z.literal("brief_ready"), brief: DecisionBriefSchema, markdown: z.string() }),
-  z.strictObject({ type: z.literal("run_completed"), status: z.literal("success"), ...metrics }),
-  z.strictObject({ type: z.literal("run_completed"), status: z.literal("partial"), ...reason, ...metrics }),
-  z.strictObject({
-    type: z.literal("run_failed"), status: z.literal("failed"), stage: stageSchema,
-    sources: sourcesSchema.optional(), ...reason, ...metrics,
-  }),
-]);
-export type RunEvent = z.infer<typeof RunEventSchema>;
+import { RunEventSchema, stageSchema, type RunEvent } from "./events";
+export { RunEventSchema, type RunEvent } from "./events";
 
 const stages = { search: searchSources, synthesis: synthesizeBrief, verification: reviewBrief };
 type PipelineRequest = {
