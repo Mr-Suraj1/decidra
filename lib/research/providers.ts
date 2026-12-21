@@ -5,10 +5,11 @@ const maxRetries = 2;
 
 async function requestOnce(
   request: (signal: AbortSignal) => Promise<Response>,
+  timeoutMs: number,
   external?: AbortSignal,
 ): Promise<unknown> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15_000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   const signal = external
     ? AbortSignal.any([controller.signal, external])
     : controller.signal;
@@ -39,10 +40,11 @@ async function requestOnce(
 export async function requestJson(
   request: (signal: AbortSignal) => Promise<Response>,
   signal?: AbortSignal,
+  timeoutMs = 15_000,
 ): Promise<unknown> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await requestOnce(request, signal);
+      return await requestOnce(request, timeoutMs, signal);
     } catch (error) {
       if (
         !(error instanceof ResearchError) ||
