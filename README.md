@@ -1,17 +1,19 @@
 # Decidra
 
+[Live demo](https://decidra-sooty.vercel.app/) · [GitHub repository](https://github.com/Mr-Suraj1/decidra)
+
 Technical decisions, backed by sources you can check.
 
 Decidra will turn a developer’s question into a decision brief with numbered sources and explicit warnings for unsupported claims.
 
-**Session 1 of 8 · Scaffold only.** The landing page and health endpoint are available locally. The question form is disabled. `POST /api/research` returns HTTP 501 until Session 5.
+**Session 1 of 8 · Scaffold only.** The landing page and [health endpoint](https://decidra-sooty.vercel.app/api/health) are live on Vercel. The question form is disabled. `POST /api/research` returns HTTP 501 until Session 5.
 
 ## Local setup
 
-Use Node.js 22.24 or a compatible newer LTS release and npm. Replace the repository placeholder with your clone URL.
+Use Node.js 22.24 or a compatible newer LTS release and npm.
 
 ```sh
-git clone <repository-url> decidra
+git clone https://github.com/Mr-Suraj1/decidra.git decidra
 cd decidra
 npm install
 cp .env.example .env.local
@@ -39,7 +41,7 @@ Next.js App Router, React, TypeScript, Tailwind CSS and Zod in one Vercel projec
 
 ## Roadmap
 
-- [ ] 1. Restructure, scaffold and verify the first Vercel deployment
+- [x] 1. Restructure, scaffold and verify the first Vercel deployment
 - [ ] 2. Define models and rank structured search results
 - [ ] 3. Generate cited briefs and Markdown
 - [ ] 4. Verify citations and flag unsupported claims
