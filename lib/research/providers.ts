@@ -1,5 +1,31 @@
 import { setTimeout as delay } from "node:timers/promises";
+import { z } from "zod";
 import { ResearchError } from "./errors";
+
+// Standard USD per million tokens, checked 2026-12-21.
+// https://developers.openai.com/api/docs/models/gpt-5.4-mini
+export const openAIModel = {
+  name: "gpt-5.4-mini", input: 0.75, cachedInput: 0.075, output: 4.50,
+} as const;
+
+const tokens = z.number().int().nonnegative();
+const usageSchema = z.object({
+  prompt_tokens: tokens,
+  completion_tokens: tokens,
+  prompt_tokens_details: z.object({ cached_tokens: tokens.optional() }).nullish(),
+});
+
+export type UsageHandler = (usage: z.infer<typeof usageSchema>) => void;
+
+export function reportUsage(payload: unknown, onUsage?: UsageHandler) {
+  if (!onUsage) return;
+  const parsed = z.object({ usage: usageSchema }).safeParse(payload);
+  if (!parsed.success) return;
+  const usage = parsed.data.usage;
+  if ((usage.prompt_tokens_details?.cached_tokens ?? 0) <= usage.prompt_tokens) {
+    onUsage(usage);
+  }
+}
 
 const maxRetries = 2;
 

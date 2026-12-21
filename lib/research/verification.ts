@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ResearchError } from "./errors";
 import type { DecisionBrief, Finding } from "./models";
-import { requestJson } from "./providers";
+import { openAIModel, reportUsage, requestJson, type UsageHandler } from "./providers";
 
 export function validateCitations(brief: DecisionBrief) {
   const known = new Set(brief.sources.map(source => source.id));
@@ -96,9 +96,10 @@ type ReviewRequest = {
   apiKey?: string;
   fetchFn?: typeof fetch;
   signal?: AbortSignal;
+  onUsage?: UsageHandler;
 };
 
-export async function reviewBrief({ brief, apiKey, fetchFn = fetch, signal }: ReviewRequest) {
+export async function reviewBrief({ brief, apiKey, fetchFn = fetch, signal, onUsage }: ReviewRequest) {
   const checked = validateCitations(brief);
   const key = apiKey?.trim();
   if (!key) throw new ResearchError("missing_api_key");
@@ -118,7 +119,7 @@ export async function reviewBrief({ brief, apiKey, fetchFn = fetch, signal }: Re
   try {
     if (/\s/.test(key)) throw new ResearchError("invalid_api_key");
     const body = JSON.stringify({
-      model: "gpt-5.4-mini",
+      model: openAIModel.name,
       messages: [
         { role: "system", content: instructions },
         { role: "user", content: JSON.stringify(evidence) },
@@ -141,6 +142,7 @@ export async function reviewBrief({ brief, apiKey, fetchFn = fetch, signal }: Re
         signal: requestSignal,
       }), signal, 60_000);
 
+    reportUsage(payload, onUsage);
     const verdicts = parseVerdicts(payload, findings);
     const reviewed: DecisionBrief = { ...checked.brief, reasons: [], risks: [] };
     for (const { index, verdict, reason } of verdicts) {

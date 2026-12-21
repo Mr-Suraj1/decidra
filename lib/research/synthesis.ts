@@ -4,7 +4,7 @@ import {
   DecisionBriefSchema, FindingSchema, ResearchInputSchema, SourceRecordSchema,
   type DecisionBrief, type ResearchInput, type SourceRecord,
 } from "./models";
-import { requestJson } from "./providers";
+import { openAIModel, reportUsage, requestJson, type UsageHandler } from "./providers";
 
 // Only request fields the writer owns. Verification assigns support in Session 4.
 const draftFinding = FindingSchema.omit({ supported: true });
@@ -34,6 +34,7 @@ type SynthesisRequest = {
   apiKey?: string;
   fetchFn?: typeof fetch;
   signal?: AbortSignal;
+  onUsage?: UsageHandler;
 };
 
 function parseDraft(payload: unknown) {
@@ -47,7 +48,7 @@ function parseDraft(payload: unknown) {
 }
 
 export async function synthesizeBrief({
-  input, sources, apiKey, fetchFn = fetch, signal,
+  input, sources, apiKey, fetchFn = fetch, signal, onUsage,
 }: SynthesisRequest): Promise<DecisionBrief> {
   const request = ResearchInputSchema.safeParse(input);
   const evidence = SourceRecordSchema.array().safeParse(sources);
@@ -58,7 +59,7 @@ export async function synthesizeBrief({
   if (/\s/.test(key)) throw new ResearchError("invalid_api_key");
 
   const body = JSON.stringify({
-    model: "gpt-5.4-mini",
+    model: openAIModel.name,
     messages: [
       { role: "system", content: instructions },
       { role: "user", content: JSON.stringify({
@@ -85,6 +86,7 @@ export async function synthesizeBrief({
       signal: requestSignal,
     }), signal, 60_000);
 
+  reportUsage(response, onUsage);
   const draft = parseDraft(response);
   const unsupportedClaims = [...draft.unsupportedClaims];
   function cited(findings: typeof draft.reasons) {

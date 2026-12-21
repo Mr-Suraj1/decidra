@@ -1,6 +1,6 @@
 import type { SourceRecord } from "./models";
 
-const messages = {
+export const messages = {
   invalid_input: "Check the decision question, context and options.",
   missing_api_key: "Provide an API key to continue.",
   invalid_api_key: "The provider rejected the API key. Check it and try again.",

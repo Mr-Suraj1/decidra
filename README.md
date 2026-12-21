@@ -6,7 +6,18 @@ Technical decisions, backed by sources you can check.
 
 Decidra will turn a developer’s question into a decision brief with numbered sources and explicit warnings for unsupported claims.
 
-**Session 4 of 8 · Citation verification.** Code checks citation IDs before a reviewer assesses findings against cited snippets. Offline fixtures cover fabricated IDs, verdicts and reviewer outages. The live form is disabled and `POST /api/research` returns HTTP 501 until Session 5.
+**Session 5 of 8 · Streaming research API.** Search, synthesis and verification run through one async generator. The landing page form is still disabled.
+
+## Research API
+
+Send `POST /api/research` with a JSON body containing a required `question`, optional `context` and optional `options` array. Supply both `x-openai-key` and `x-tavily-key` headers on every request. The route uses only those headers. Invalid input or missing keys return HTTP 400. Bodies over 16 KiB return 413.
+
+Read `application/x-ndjson` one JSON object per line. A stream begins with `run_started`. Each stage emits `stage_started` and, on completion, `stage_completed`. Search emits `sources_found` before synthesis. A `brief_ready` event includes the brief and its Markdown.
+
+- `run_completed` reports `success` or `partial`. Partial results include a reason when review is unavailable or no supported reasons remain.
+- `run_failed` reports `failed`, the stage, code and safe message. Fewer than five sources ends the run with the available sources attached.
+
+The terminal event reports latency and, when supplied, estimated USD for reported OpenAI token usage only. The run deadline is 120 seconds. Disconnecting cancels work. Retry with a new POST.
 
 ## Local setup
 
@@ -45,7 +56,7 @@ Next.js App Router, React, TypeScript, Tailwind CSS and Zod in one Vercel projec
 - [x] 2. Define models and rank structured search results
 - [x] 3. Generate cited briefs and Markdown
 - [x] 4. Verify citations and flag unsupported claims
-- [ ] 5. Stream research progress and terminal states
+- [x] 5. Stream research progress and terminal states
 - [ ] 6. Build the decision brief interface
 - [ ] 7. Add visitor-supplied keys, safety controls and accessibility checks
 - [ ] 8. Benchmark quality and publish launch documentation

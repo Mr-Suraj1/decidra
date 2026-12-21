@@ -1,6 +1,71 @@
-export function POST() {
-  return Response.json(
-    { message: "The research pipeline will be available in Session 5." },
-    { status: 501 },
-  );
+import { messages } from "../../../lib/research/errors";
+import { ResearchInputSchema } from "../../../lib/research/models";
+import { runResearchPipeline } from "../../../lib/research/pipeline";
+
+export const maxDuration = 300;
+const maxBytes = 16 * 1024;
+
+function tooLarge() {
+  return Response.json({ errorCode: "invalid_input", message: "Request exceeds 16 KiB." }, { status: 413 });
+}
+
+async function readBody(request: Request) {
+  if (Number(request.headers.get("content-length")) > maxBytes) return tooLarge();
+  const reader = request.body?.getReader();
+  const bytes = new Uint8Array(maxBytes);
+  let size = 0;
+  try {
+    while (reader) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (size + value.length > maxBytes) {
+        void reader.cancel().catch(() => {});
+        return tooLarge();
+      }
+      bytes.set(value, size);
+      size += value.length;
+    }
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, size));
+    return ResearchInputSchema.parse(JSON.parse(text));
+  } catch {
+    return Response.json({ errorCode: "invalid_input", message: messages.invalid_input }, { status: 400 });
+  } finally {
+    reader?.releaseLock();
+  }
+}
+
+export async function POST(request: Request) {
+  const input = await readBody(request);
+  if (input instanceof Response) return input;
+  const openaiKey = request.headers.get("x-openai-key")?.trim();
+  const tavilyKey = request.headers.get("x-tavily-key")?.trim();
+  if (!openaiKey || !tavilyKey) {
+    const missing = [!openaiKey && "x-openai-key", !tavilyKey && "x-tavily-key"].filter(Boolean);
+    return Response.json({
+      errorCode: "missing_api_key", message: `Missing required headers: ${missing.join(", ")}.`,
+    }, { status: 400 });
+  }
+
+  const disconnect = new AbortController();
+  const signal = AbortSignal.any([request.signal, disconnect.signal]);
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      for await (const event of runResearchPipeline({ input, openaiKey, tavilyKey, signal })) {
+        if (disconnect.signal.aborted) return;
+        controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
+      }
+      if (!disconnect.signal.aborted) controller.close();
+    },
+    cancel() {
+      disconnect.abort();
+    },
+  });
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "application/x-ndjson; charset=utf-8",
+      "Cache-Control": "no-store, no-transform",
+      "X-Accel-Buffering": "no",
+    },
+  });
 }
