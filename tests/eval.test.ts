@@ -1,7 +1,8 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
+import { offline } from "../evals/fixtures";
 import { evaluate } from "../evals/run-eval";
 import { primary, subset } from "../evals/report";
 import { plainAnswer } from "../evals/plain";
@@ -79,4 +80,83 @@ test("plain prompt contains only a question with no grounding tools", async () =
     expect(payload.contents[0].parts).toEqual([{ text: "Upgrade?" }]);
     return Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: "Evaluate first" }] } }] });
   });
+});
+
+// Mirror a partially completed live run with synthetic data in a private temp directory.
+async function seed(dir: string) {
+  await evaluate(dir, true, keys);
+  for (const topic of topics) {
+    const file = join(dir, topic.id + ".json");
+    const row = JSON.parse(readFileSync(join(dir, "q01.json"), "utf8"));
+    Object.assign(row, topic, { dry: false });
+    if (["q02", "q07"].includes(topic.id)) {
+      delete row.brief;
+      row.terminal = { type: "run_failed", status: "failed", stage: "synthesis",
+        errorCode: "provider_unavailable", message: "Unavailable", latencySeconds: 2 };
+    }
+    writeFileSync(file, JSON.stringify(row));
+  }
+  for (const t of subset) {
+    const file = join(dir, t.id + ".plain.json");
+    if (t.id === "q01") writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), dry: false }));
+    else rmSync(file);
+  }
+}
+
+test("retry targets only failed briefs and missing plain answers, retaining failure history", async () => {
+  const dir = workspace();
+  await seed(dir);
+  const read = (name: string) => readFileSync(join(dir, name + ".json"), "utf8");
+  const protectedIds = [...topics.map(t => t.id).filter(id => !["q02", "q07"].includes(id)), "q01.plain"];
+  const before = protectedIds.map(read);
+  const send = vi.fn(offline("q01"));
+  const { summary } = await evaluate(dir, false, keys, send, true);
+  expect(send).toHaveBeenCalledTimes(10);
+  expect(protectedIds.map(read)).toEqual(before);
+  expect(summary.states.success.count).toBe(20);
+  expect(summary.plainAnswers).toBe(5);
+  expect(summary.previousFailures.map(f => [f.id, f.stage, f.code])).toEqual([
+    ["q02", "synthesis", "provider_unavailable"], ["q07", "synthesis", "provider_unavailable"],
+  ]);
+  await evaluate(dir, false, keys, send, true);
+  expect(send).toHaveBeenCalledTimes(10);
+});
+
+test("plain failure is sanitized and independent pending items can finish", async () => {
+  const dir = workspace();
+  await seed(dir);
+  const send = vi.fn(offline("q01")).mockResolvedValueOnce(new Response(keys.geminiKey + topics[4].question, { status: 503 }));
+  const { summary } = await evaluate(dir, false, keys, send);
+  expect(summary.issues).toContainEqual({ id: "q05", stage: "plain", code: "provider_unavailable", httpStatus: 503 });
+  expect(summary.pendingPlain).toEqual(["q05"]);
+  expect(summary.issues[0]).toMatchObject({ id: "q02", stage: "synthesis", code: "provider_unavailable" });
+  const json = readFileSync(join(dir, "summary.json"), "utf8");
+  expect(json).not.toContain(keys.geminiKey);
+  expect(json).not.toContain(topics[4].question);
+});
+
+test("a blocked output path reports storage, not a provider failure", async () => {
+  const dir = workspace();
+  await seed(dir);
+  mkdirSync(join(dir, "q05.plain.json.tmp"));
+  await expect(evaluate(dir, false, keys, offline("q01"))).rejects.toMatchObject({
+    stage: "output", id: "q05.plain",
+  });
+  const saved = JSON.parse(readFileSync(join(dir, "summary.json"), "utf8"));
+  expect(saved.issues.at(-1)).toMatchObject({ id: "q05.plain", stage: "output" });
+});
+
+test.each([[403, "invalid_api_key"], [429, "provider_rate_limited"], [500, "provider_unavailable"]] as const)(
+  "plain HTTP %i has a safe code", async (status, code) => {
+    await expect(plainAnswer("private", keys.geminiKey, async () => new Response("private", { status })))
+      .rejects.toMatchObject({ code, httpStatus: status });
+  },
+);
+
+test("plain protocol errors are distinct from access and storage", async () => {
+  await expect(plainAnswer("private", keys.geminiKey, async () => new Response("{")))
+    .rejects.toMatchObject({ code: "invalid_provider_response" });
+  await expect(plainAnswer("private", keys.geminiKey, async () => Response.json({
+    candidates: [{ finishReason: "STOP", content: { parts: [{ text: "See [1]" }] } }],
+  }))).rejects.toMatchObject({ code: "plain_citations" });
 });

@@ -5,7 +5,8 @@ import { searchSources } from "../lib/research/search";
 import { synthesizeBrief } from "../lib/research/synthesis";
 import { reviewBrief } from "../lib/research/verification";
 import { offline } from "./fixtures";
-import { model, plainAnswer } from "./plain";
+import { RunEventSchema } from "../lib/research/events";
+import { model, plainAnswer, PlainError } from "./plain";
 import { metrics, report, subset, type Result, type Topic } from "./report";
 import topics from "./topics.json";
 
@@ -39,76 +40,140 @@ async function measure(topic: Topic, dry: boolean, keys: Keys, send: typeof fetc
   throw new Error("No terminal event");
 }
 
-export async function evaluate(dir: string, dry: boolean, keys: Keys, transport?: typeof fetch) {
-  mkdirSync(dir, { recursive: true });
+type OutputCode = "permission_denied" | "storage_full" | "output_locked" | "io_error" |
+  "unsafe_output" | "invalid_checkpoint" | "checkpoint_mismatch" | "unexpected_error";
+class RunnerError extends Error {
+  constructor(readonly id: string, readonly stage: string, readonly code: OutputCode) { super(code); }
+}
+
+function ioError(id: string, stage: string, error: unknown) {
+  if (error instanceof RunnerError) return error;
+  const code = (error as NodeJS.ErrnoException)?.code;
+  return new RunnerError(id, stage,
+    ["EACCES", "EPERM", "EROFS"].includes(code ?? "") ? "permission_denied"
+    : code === "ENOSPC" ? "storage_full" : code === "EBUSY" ? "output_locked"
+    : error instanceof SyntaxError ? "invalid_checkpoint" : "io_error");
+}
+
+export async function evaluate(dir: string, dry: boolean, keys: Keys, transport?: typeof fetch, retryFailed = false) {
+  try { mkdirSync(dir, { recursive: true }); }
+  catch (error) { throw ioError("results", "output", error); }
+  const diagnostics: { id: string; stage: string; code: string; httpStatus?: number }[] = [];
   const rows: Result[] = [];
   const answers = new Map<string, string>();
   const path = (name: string) => `${dir}/${name}.json`;
   function save(name: string, value: unknown) {
-    const json = JSON.stringify(value, null, 2);
-    if (!dry && Object.values(keys).some(key => json.includes(key))) throw new Error("Unsafe output");
-    writeFileSync(path(name) + ".tmp", json + "\n", { mode: 0o600 });
-    renameSync(path(name) + ".tmp", path(name));
+    try {
+      const json = JSON.stringify(value, null, 2);
+      if (!dry && Object.values(keys).some(key => json.includes(key))) {
+        throw new RunnerError(name, "output", "unsafe_output");
+      }
+      writeFileSync(path(name) + ".tmp", json + "\n", { mode: 0o600 });
+      renameSync(path(name) + ".tmp", path(name));
+    } catch (error) {
+      throw ioError(name, "output", error);
+    }
+  }
+  function snapshot() {
+    const { summary, review, comparisons } = report(rows, dry, answers);
+    return { review, comparisons, summary: {
+      ...summary,
+      issues: [...summary.issues, ...diagnostics],
+      pendingPlain: subset.filter(t => !answers.has(t.id)).map(t => t.id),
+    } };
   }
   function checkpoint() {
-    const { summary, review, comparisons } = report(rows, dry, answers);
+    const { summary, review, comparisons } = snapshot();
     save("summary", summary);
     save("claims.blank", review);
     save("comparison.blank", comparisons);
     return summary;
   }
-  for (const topic of topics) {
-    for (const plain of [false, true]) {
-      if (plain && !subset.includes(topic)) continue;
-      const file = path(topic.id + (plain ? ".plain" : ""));
-      if (!existsSync(file)) continue;
-      const saved = JSON.parse(readFileSync(file, "utf8"));
-      if (saved.model !== model || saved.question !== topic.question || saved.dry !== dry ||
-          saved.category !== topic.category || saved.id !== topic.id) throw new Error("Different benchmark");
-      if (plain) answers.set(topic.id, saved.answer);
-      else rows.push(saved);
+  try {
+    return await resume();
+  } catch (error) {
+    const failure = error instanceof RunnerError ? error : new RunnerError("runner", "evaluation", "unexpected_error");
+    diagnostics.push({ id: failure.id, stage: failure.stage, code: failure.code });
+    // Never replace a full summary with an incomplete scan of unreadable checkpoints.
+    if (failure.stage !== "checkpoint" && failure.id !== "summary") {
+      try { save("summary", snapshot().summary); } catch { /* stderr remains available */ }
     }
+    throw failure;
   }
-  let quota = false;
-  let calls = 0;
-  async function sender(id: string): Promise<typeof fetch> {
-    if (dry) return offline(id);
-    if (calls++ && !transport) await delay(5000);
-    return async (url, init) => {
-      if (quota) return new Response(null, { status: 429 });
-      const response = await (transport ?? fetch)(url, init);
-      // Tavily can also signal plan exhaustion outside the standard 429.
-      quota ||= [402, 429, 432].includes(response.status);
-      return quota && response.status !== 429 ? new Response(null, { status: 429 }) : response;
-    };
-  }
-  checkpoint();
-  for (const topic of topics) {
-    if (rows.some(r => r.id === topic.id)) continue;
-    const row = await measure(topic, dry, keys, await sender(topic.id));
-    save(topic.id, { ...row, metrics: metrics([row]) });
-    rows.push(row);
+  async function resume() {
+    for (const topic of topics) {
+      for (const plain of [false, true]) {
+        if (plain && !subset.includes(topic)) continue;
+        const file = path(topic.id + (plain ? ".plain" : ""));
+        if (!existsSync(file)) continue;
+        let saved;
+        try { saved = JSON.parse(readFileSync(file, "utf8")); }
+        catch (error) { throw ioError(topic.id, "checkpoint", error); }
+        if (!saved || (plain ? typeof saved.answer !== "string" || !saved.answer.trim()
+          : !RunEventSchema.safeParse(saved.terminal).success || !["run_failed", "run_completed"].includes(saved.terminal.type))) {
+          throw new RunnerError(topic.id, "checkpoint", "invalid_checkpoint");
+        }
+        if (saved.model !== model || saved.question !== topic.question || saved.dry !== dry ||
+            saved.category !== topic.category || saved.id !== topic.id) throw new RunnerError(topic.id, "checkpoint", "checkpoint_mismatch");
+        if (plain) answers.set(topic.id, saved.answer);
+        else rows.push(saved);
+      }
+    }
+    let quota = false;
+    let calls = 0;
+    async function sender(id: string): Promise<typeof fetch> {
+      if (dry) return offline(id);
+      if (calls++ && !transport) await delay(5000);
+      return async (url, init) => {
+        if (quota) return new Response(null, { status: 429 });
+        const response = await (transport ?? fetch)(url, init);
+        // Tavily can also signal plan exhaustion outside the standard 429.
+        quota ||= [402, 429, 432].includes(response.status);
+        return quota && response.status !== 429 ? new Response(null, { status: 429 }) : response;
+      };
+    }
     checkpoint();
-    if (quota) break;
-  }
-  for (const topic of subset) {
-    if (quota || answers.has(topic.id)) continue;
-    try {
-      const answer = await plainAnswer(topic.question, keys.geminiKey, await sender(topic.id));
+    for (const topic of topics) {
+      const index = rows.findIndex(r => r.id === topic.id);
+      const old = rows[index];
+      if (old && (!retryFailed || old.terminal.status !== "failed")) continue;
+      const row: Result = await measure(topic, dry, keys, await sender(topic.id));
+      if (old?.terminal.status === "failed") {
+        row.previousFailures = [...(old.previousFailures ?? []), {
+          date: old.date, stage: old.terminal.stage, code: old.terminal.errorCode,
+        }];
+      }
+      save(topic.id, { ...row, metrics: metrics([row]) });
+      if (old) rows[index] = row;
+      else rows.push(row);
+      checkpoint();
+      if (quota) break;
+    }
+    for (const topic of subset) {
+      if (quota || answers.has(topic.id)) continue;
+      let answer: string;
+      try {
+        answer = await plainAnswer(topic.question, keys.geminiKey, await sender(topic.id));
+      } catch (error) {
+        if (!(error instanceof PlainError)) throw error;
+        diagnostics.push({ id: topic.id, stage: "plain", code: error.code, httpStatus: error.httpStatus });
+        checkpoint();
+        if (quota || error.code === "invalid_api_key") break;
+        continue;
+      }
       save(topic.id + ".plain", { ...topic, model, dry, answer });
       answers.set(topic.id, answer);
       checkpoint();
-    } catch {
-      if (!quota) throw new Error("Plain answer failed");
     }
+    return { quota, summary: checkpoint() };
   }
-  return { quota, summary: checkpoint() };
 }
 
 async function main() {
   const args = process.argv.slice(2);
-  if (args.some(a => !["--dry-run", "--force"].includes(a))) {
-    console.error("Use npm run eval [-- --dry-run] [--force].");
+  const retryFailed = args.includes("--retry-failed");
+  if ((retryFailed && args.includes("--force")) || args.some(a => !["--dry-run", "--force", "--retry-failed"].includes(a))) {
+    console.error("Use npm run eval -- --retry-failed to resume failed and pending items.");
     process.exitCode = 1;
     return;
   }
@@ -125,15 +190,24 @@ async function main() {
     { geminiKey: process.env.GEMINI_API_KEY!.trim(), tavilyKey: process.env.TAVILY_API_KEY!.trim() };
   const dir = dry ? "evals/dry-run" : "evals/results";
   if (args.includes("--force") && existsSync(dir)) renameSync(dir, dir + "-archive-" + Date.now());
-  const { quota, summary } = await evaluate(dir, dry, keys);
+  const { quota, summary } = await evaluate(dir, dry, keys, undefined, retryFailed);
+  for (const issue of summary.issues) {
+    console.error(issue.id, issue.stage, issue.code, "httpStatus" in issue ? issue.httpStatus ?? "" : "");
+  }
+  if (!dry && summary.states.failed.count) process.exitCode = 1;
+  if (summary.pendingPlain.length) {
+    console.error("Pending plain IDs:", summary.pendingPlain.join(", "));
+    process.exitCode = 1;
+  }
   console.log(summary.label, summary.runs, "of", summary.planned, "saved.", dir + "/summary.json");
   if (quota) {
-    console.warn("Quota reached. Resume with npm run eval after reset. Saved attempts stay counted.");
+    console.warn("Quota reached. Resume with npm run eval -- --retry-failed after reset. Saved attempts stay counted.");
     process.exitCode = 2;
   }
 }
 
-if (require.main === module) main().catch(() => {
-  console.error("Evaluation stopped. Check output permissions and provider access. Resume with npm run eval. Use --force for a fresh set.");
+if (require.main === module) main().catch(error => {
+  const failure = error instanceof RunnerError ? error : ioError("runner", "startup", error);
+  console.error(failure.id, failure.stage, failure.code);
   process.exitCode = 1;
 });

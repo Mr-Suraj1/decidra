@@ -10,6 +10,7 @@ export type Result = Topic & {
   terminal: Extract<RunEvent, { status: string }>;
   stageMs: Record<string, number>;
   reviewerFlags: number | null;
+  previousFailures?: { date: string; stage: string; code: string }[];
 };
 export const pending = "Not Verified (human check pending)";
 export const subset = topics.filter((t, i) => topics.findIndex(x => x.category === t.category) === i);
@@ -53,8 +54,9 @@ export function metrics(rows: Result[]) {
     runs: rows.length, briefs: briefs.length,
     states: Object.fromEntries(["success", "partial", "failed"].map(status =>
       [status, ratio(rows.filter(r => r.terminal.status === status).length, rows.length)])),
+    previousFailures: rows.flatMap(r => (r.previousFailures ?? []).map(f => ({ id: r.id, ...f }))),
     issues: rows.flatMap(({ id, terminal: t }) => t.status === "success" ? [] :
-      [{ id, status: t.status, code: t.errorCode, reason: t.message }]),
+      [{ id, status: t.status, stage: t.status === "failed" ? t.stage : "verification", code: t.errorCode, reason: t.message }]),
     citations: ratio(ids.filter(Boolean).length, ids.length),
     primary: ratio(sources.filter(primary).length, sources.length),
     unsupported: ratio(flagged, flagged + rows.flatMap(findings).length),
