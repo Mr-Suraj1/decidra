@@ -23,6 +23,8 @@ const encode = (text: string) => new TextEncoder().encode(text);
 
 afterEach(() => {
   cleanup();
+  delete document.documentElement.dataset.theme;
+  localStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -64,8 +66,9 @@ test("examples work without API-key fields", () => {
   const { generate, fetchFn, change } = setup();
   expect(generate.disabled).toBe(true);
   expect(screen.queryByLabelText(/API key/i)).toBeNull();
-  fireEvent.click(screen.getByText(/Should we migrate/));
+  fireEvent.click(screen.getByRole("button", { name: /Should we migrate/ }));
   expect((screen.getByLabelText("Decision question") as HTMLTextAreaElement).value).toContain("Next.js");
+  expect(document.activeElement).toBe(screen.getByLabelText("Decision question"));
   expect(fetchFn).not.toHaveBeenCalled();
   expect(generate.disabled).toBe(false);
   change("Decision question", "  ");
@@ -210,4 +213,33 @@ test("localhost can submit with just a server selection flag", () => {
   expect(fetchFn.mock.calls[0][1]?.headers).toEqual({
     "Content-Type": "application/json", "x-model-provider": "gemini", "x-use-local-keys": "1",
   });
+});
+
+test("theme toggle changes the document and persists only the preference", () => {
+  const { fill } = setup();
+  fill();
+  const toggle = screen.getByRole("button", { name: /Dark mode/ });
+  for (const theme of ["dark", "light"]) {
+    fireEvent.click(toggle);
+    expect(document.documentElement.dataset.theme).toBe(theme);
+    expect(localStorage.getItem("decidra-theme")).toBe(theme);
+    expect(localStorage.length).toBe(1);
+  }
+});
+
+test("S10 stays in a single-line badge and its citation highlights the source", async () => {
+  const { fill, generate, emit } = setup();
+  const tenth = { ...sources[0], id: "S10", sourceType: "github" as const };
+  fill();
+  fireEvent.click(generate);
+  await emit({ ...output, brief: { ...brief, sources: [tenth],
+    reasons: [{ ...brief.reasons[0], sourceIds: ["S10"] }] } }, success);
+  const badge = screen.getByText("S10");
+  expect(getComputedStyle(badge).whiteSpace).toBe("nowrap");
+  const link = screen.getByRole("link", { name: /Guide/ });
+  link.scrollIntoView = vi.fn();
+  fireEvent.click(screen.getByRole("button", { name: "[S10]" }));
+  expect(document.activeElement).toBe(link);
+  expect(link.getAttribute("aria-current")).toBe("true");
+  expect(link.scrollIntoView).toHaveBeenCalledOnce();
 });

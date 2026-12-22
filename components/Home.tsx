@@ -34,6 +34,14 @@ function update(current: Run, event: RunEvent): Run {
   }
 }
 
+function toggleTheme() {
+  const root = document.documentElement;
+  const theme = root.dataset.theme === "dark" ? "light" : "dark";
+  root.dataset.theme = theme;
+  try { localStorage.setItem("decidra-theme", theme); }
+  catch { /* The current page can still switch when storage is disabled. */ }
+}
+
 const sessionLimit = 10;
 
 export default function Home({ demo = false, local = false }: { demo?: boolean; local?: boolean }) {
@@ -136,18 +144,18 @@ export default function Home({ demo = false, local = false }: { demo?: boolean; 
     <>
       <header className="row">
         <div className="wordmark"><span aria-hidden="true" />Decidra</div>
-        <a href="https://github.com/Mr-Suraj1/decidra" target="_blank" rel="noopener noreferrer">
-          GitHub <Icon name="link" />
-        </a>
+        <button type="button" className="themeToggle" onClick={toggleTheme}>
+          <span className="toDark"><Icon name="moon" />Dark mode</span>
+          <span className="toLight"><Icon name="sun" />Light mode</span>
+        </button>
       </header>
       <main className={run ? "workspace" : ""}>
         <div className="intro">
           <h1>Technical decisions,<br /> backed by <em>sources you can check.</em></h1>
-          {!run && <p>Decidra searches the web, drafts a cited decision brief and checks each finding against its sources.</p>}
+          {!run && <p>Ask a question. Get a recommendation, trade-offs and the evidence behind each finding.</p>}
         </div>
         {limited && !running && <p role="status" className="notice partial">
           Demo session limit reached ({sessionLimit} runs). Refresh to start a new session.
-
         </p>}
         {run && <>
           <div className="row toolbar">
@@ -174,6 +182,12 @@ export default function Home({ demo = false, local = false }: { demo?: boolean; 
           {!!run?.sources.length && <SourceList sources={run.sources} active={active} />}
         </div>
       </main>
+      <footer className="row">
+        <span>Decidra · Source-backed decision briefs for developers</span>
+        <a href="https://github.com/Mr-Suraj1/decidra" target="_blank" rel="noopener noreferrer">
+          GitHub <Icon name="link" />
+        </a>
+      </footer>
     </>
   );
 }

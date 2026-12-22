@@ -18,11 +18,11 @@ export default function SourceList({ sources, active }: { sources: SourceRecord[
         return (
           <a key={source.id} id={source.id} href={source.url} target="_blank" rel="noopener noreferrer"
             aria-current={active === source.id ? "true" : undefined}>
-            <span className="badge">{source.id}</span>
+            <span className="badge sourceId" style={{ whiteSpace: "nowrap" }}>{source.id}</span>
             <div>
               <strong>{source.title}</strong>
               <small>{url.hostname}</small>
-              <small className={["official_docs", "release_notes", "github"].includes(source.sourceType) ? "accent" : ""}>
+              <small className={`sourceType ${source.sourceType}`}>
                 {labels[source.sourceType]}
               </small>
             </div>

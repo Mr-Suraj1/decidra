@@ -17,15 +17,17 @@ export default function BriefView({ brief, markdown, cite }: {
   function findings(items: Finding[]) {
     return <ul>{items.map(({ text, sourceIds }, index) => (
       <li key={index}>{text} {sourceIds.map(id => (
-        <button className="badge" key={id} onClick={() => cite(id)}>[{id}]</button>
+        <button className="badge citation" key={id} onClick={() => cite(id)}>[{id}]</button>
       ))}</li>
     ))}</ul>;
   }
   return (
     <article className="card brief">
       <h2>{brief.question}</h2>
-      <h3>Recommendation <span className="badge">{brief.confidence} confidence</span></h3>
-      <p>{brief.recommendation}</p>
+      <section className="recommendation">
+        <h3>Recommendation <span className="badge">{brief.confidence} confidence</span></h3>
+        <p>{brief.recommendation}</p>
+      </section>
       <h3>Key reasons</h3>{findings(brief.reasons)}
       <h3>Risks and trade-offs</h3>{findings(brief.risks)}
       <h3>What would change this recommendation</h3>

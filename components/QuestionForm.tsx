@@ -3,9 +3,9 @@ import { limits, ResearchInputSchema, type ResearchInput } from "../lib/research
 import Icon from "./Icon";
 
 const examples = [
-  ["stack", "Should we migrate from Next.js 14 to Next.js 15?"],
-  ["compare", "LangChain vs LangGraph for a production agent?"],
-  ["database", "Is Prisma ready for a high-traffic production app?"],
+  ["stack", "Next.js 14 to 15", "Should we migrate from Next.js 14 to Next.js 15?"],
+  ["compare", "LangChain vs LangGraph", "LangChain vs LangGraph for a production agent?"],
+  ["database", "Prisma in production", "Is Prisma ready for a high-traffic production app?"],
 ] as const;
 
 type Props = {
@@ -62,26 +62,33 @@ export default function QuestionForm({ demo, limited, run, error, retry, running
         </div>
         {invalid("context") && <p role="alert">Keep context within {limits.context} characters.</p>}
         {invalid("options") && <p role="alert">Enter up to {limits.options} comma-separated options, each 1–{limits.option} characters.</p>}
-        <p className="hint mt-3">Tavily receives your question and options for search. Gemini receives the question,
-          context, options and source snippets for writing and review. Google may use free-tier prompts and
-          responses to improve its products. Avoid private material.</p>
+
         {error && <p id="outcome" tabIndex={-1} role="alert">{error}</p>}
         <div className="row actions">
-          <span className="hint">{!ready && !limited && (demo ? "Question required" : "Service unavailable")}</span>
+          {!demo && !limited && <span className="hint">Service unavailable</span>}
           <button className="primary" disabled={!ready}>
             {retry ? "Retry" : "Generate decision brief"} <Icon name="arrow" />
           </button>
         </div>
+        <p className="hint privacy">Tavily receives your question and options. Gemini receives these, your context and source snippets.
+          Google may use free-tier prompts and responses to improve its products. Avoid private material.</p>
       </form>
-      {!retry && <section className="examples">
-        <h2>Try an example</h2>
-        {examples.map(([icon, text]) => (
-          <button type="button" key={text} onClick={() => {
-            setQuestion(text);
-            document.getElementById("question")?.focus();
-          }}><Icon name={icon} />{text}<Icon name="link" /></button>
-        ))}
-      </section>}
+      {!retry && <>
+        <section className="examples">
+          <h2>Try an example</h2>
+          {examples.map(([icon, label, text]) => (
+            <button type="button" key={text} title={text} aria-label={`${label} — ${text}`} onClick={() => {
+              setQuestion(text);
+              document.getElementById("question")?.focus();
+            }}><Icon name={icon} />{label}</button>
+          ))}
+        </section>
+        <ol className="how" aria-label="How it works">
+          <li><Icon name="search" />Search the web</li>
+          <li><Icon name="draft" />Draft a cited brief</li>
+          <li><Icon name="verify" />Verify every finding</li>
+        </ol>
+      </>}
     </>
   );
 }
