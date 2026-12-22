@@ -1,1 +1,102 @@
-[]
+[
+  {
+    "id": "q01",
+    "category": "migration",
+    "question": "Should we migrate from Next.js 14 to Next.js 15 now?"
+  },
+  {
+    "id": "q02",
+    "category": "migration",
+    "question": "Should a React 18 storefront upgrade to React 19 before the holiday freeze?"
+  },
+  {
+    "id": "q03",
+    "category": "migration",
+    "question": "Should we move our Vue 2 dashboard to Vue 3 or rebuild it?"
+  },
+  {
+    "id": "q04",
+    "category": "migration",
+    "question": "Can our Node.js 20 worker fleet move directly to Node.js 24?"
+  },
+  {
+    "id": "q05",
+    "category": "comparison",
+    "question": "LangChain vs LangGraph for a production agent?"
+  },
+  {
+    "id": "q06",
+    "category": "comparison",
+    "question": "Redux Toolkit or Zustand for a collaborative React editor?"
+  },
+  {
+    "id": "q07",
+    "category": "comparison",
+    "question": "FastAPI vs Django REST Framework for an internal API?"
+  },
+  {
+    "id": "q08",
+    "category": "comparison",
+    "question": "Should we use Vitest or Jest for an existing TypeScript monorepo?"
+  },
+  {
+    "id": "q09",
+    "category": "adoption",
+    "question": "Should a small SaaS use PostgreSQL with pgvector instead of a separate vector store?"
+  },
+  {
+    "id": "q10",
+    "category": "adoption",
+    "question": "Should we replace MongoDB with PostgreSQL for invoice reporting?"
+  },
+  {
+    "id": "q11",
+    "category": "adoption",
+    "question": "Is SQLite enough for a small write-heavy service?"
+  },
+  {
+    "id": "q12",
+    "category": "adoption",
+    "question": "Should our team adopt Redis for session storage?"
+  },
+  {
+    "id": "q13",
+    "category": "production",
+    "question": "Is Prisma ready for a high-traffic production app?"
+  },
+  {
+    "id": "q14",
+    "category": "production",
+    "question": "Is Bun ready to run our Node.js backend in production?"
+  },
+  {
+    "id": "q15",
+    "category": "production",
+    "question": "Can we rely on Cloudflare Workers for long-running media processing?"
+  },
+  {
+    "id": "q16",
+    "category": "production",
+    "question": "Is DuckDB suitable for live analytics with concurrent writers?"
+  },
+  {
+    "id": "q17",
+    "category": "operations",
+    "question": "Should we use a managed queue or PostgreSQL for background jobs?"
+  },
+  {
+    "id": "q18",
+    "category": "operations",
+    "question": "Should we introduce Kubernetes for three small services?"
+  },
+  {
+    "id": "q19",
+    "category": "operations",
+    "question": "Should we switch our API deployment from rolling releases to blue-green?"
+  },
+  {
+    "id": "q20",
+    "category": "operations",
+    "question": "Should a two-person team self-host observability with OpenTelemetry?"
+  }
+]

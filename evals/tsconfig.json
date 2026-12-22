@@ -1,0 +1,9 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "module": "commonjs", "moduleResolution": "node", "target": "ES2022",
+    "noEmit": false, "incremental": false, "isolatedModules": false,
+    "rootDir": "..", "outDir": "../out/eval"
+  },
+  "include": ["*.ts", "topics.json"]
+}

@@ -19,3 +19,7 @@ coverage/
 *.tsbuildinfo
 next-env.d.ts
 *.log
+evals/results/
+evals/dry-run/
+evals/results-archive-*/
+evals/dry-run-archive-*/

@@ -8,6 +8,8 @@ Decidra turns a developer’s question into a decision brief with numbered sourc
 
 Enter a technical question or choose an example. Add optional context and alternatives, then select **Generate decision brief**. The page uses Gemini and Tavily with no login, passcode, key fields or provider selector. Follow progress, select a citation to inspect its source, and download the brief as Markdown.
 
+[View a real production brief screenshot](docs/live-brief.png) · [Architecture](docs/architecture.md)
+
 ## Privacy & keys
 
 - The owner accepts the risk of strangers exhausting the shared free quota for this portfolio demo. If either provider runs out, nobody can generate a brief in the UI until quota resets. There is no visitor-key fallback in the UI. Keep billing and automatic upgrades off on both provider accounts to avoid charges. Personal keys and OpenAI are API-only options.
@@ -48,6 +50,28 @@ For local research the git-ignored `.env.local` configuration is `DECIDRA_LOCAL_
 
 Import your GitHub fork into Vercel as a Next.js project with the directory containing package.json as root. Use the default build settings. In Settings → Environment Variables add both provider variables above for Production only. Leave the development flag unset and enable system environment variables. Redeploy production, check /api/health and generate an example brief. Preview deployments do not serve shared keys.
 
+## Evaluation
+
+- Live benchmark date, outcome counts, citation resolution, source mix, unsupported claims, latency and failures are **Not Verified**. There is no live summary yet. The [fixed question set](evals/topics.json) includes deliberately underspecified decisions such as whether SQLite is enough for a write-heavy service. The screenshot is a separate example.
+- Claim support and the plain-model comparison verdict are **Not Verified (human check pending)**. Never publish fixture statistics as product metrics.
+- Run `npm run eval -- --dry-run` for offline fixtures. This exercises the pipeline with synthetic HTTP responses under `evals/dry-run/`. No credentials or network required.
+- For a live run, supply only terminal-session variables. The evaluator does not load environment files. The following PowerShell commands prompt privately and clear the process variables afterwards. Run them from the repository root in a fresh terminal.
+
+```powershell
+try {
+  $env:GEMINI_API_KEY = [Net.NetworkCredential]::new('', (Read-Host 'Gemini' -AsSecureString)).Password
+  $env:TAVILY_API_KEY = [Net.NetworkCredential]::new('', (Read-Host 'Tavily' -AsSecureString)).Password
+  npm.cmd run eval
+} finally {
+  Remove-Item Env:GEMINI_API_KEY, Env:TAVILY_API_KEY -ErrorAction SilentlyContinue
+}
+```
+
+- Runs execute sequentially. After quota resets, repeat the same commands to resume. Existing results including failed and partial attempts stay counted. Missing plain answers are retried independently. Use `npm run eval -- --force` only for a full new run. It archives previous results. Use a fresh run after changing research behavior.
+- Inspect ignored `evals/results/summary.json` and each question's JSON. Copy `claims.blank.json` and `comparison.blank.json` before filling them in because the runner regenerates templates. Review evidence independently, then answer which side was faster to verify and why. The comparison uses the first fixed question in each category. Keep raw files private.
+- State rates use saved attempts, including failures. Remaining questions are separate. Citation resolution counts retained reason and risk IDs against that run's sources. Primary share counts official-doc and release-note classifications plus a conservative [GitHub repository list](evals/report.ts) over all returned sources. These are proxies for authority. Unsupported rate divides flags by retained findings plus flags. Reviewer-only flags are separate. Timing reports sample counts, completed stage medians and the slowest available brief. Missing denominators produce null. Gemini cost applies only to free-tier model use and excludes Tavily.
+- Publish live metrics only from a complete summary, including its UTC dates, model, attempted count, reasons for partial and failed runs and category breakdown. See [portfolio bullets](docs/resume.md).
+
 ## Stack and scripts
 
 Next.js App Router, React, TypeScript, Tailwind CSS and Zod in one Vercel project.
@@ -62,7 +86,7 @@ Next.js App Router, React, TypeScript, Tailwind CSS and Zod in one Vercel projec
 
 - `app/` contains the page, layout and API routes.
 - `components/` contains the decision form, streaming client and brief views. `lib/research/` contains the pipeline and shared schemas.
-- `tests/` contains the offline suite. `evals/` reserves the benchmark dataset.
+- `tests/` contains the offline suite. `evals/` contains the benchmark runner, fixture transport and reporting code.
 - `docs/` contains the [PRD](docs/PRD.md) and [architecture notes](docs/architecture.md).
 
 ## Roadmap
@@ -74,4 +98,5 @@ Next.js App Router, React, TypeScript, Tailwind CSS and Zod in one Vercel projec
 - [x] 5. Stream research progress and terminal states
 - [x] 6. Build the decision brief interface
 - [x] 7. Enable keyless demo, API-only BYOK, safety controls and accessibility checks
-- [ ] 8. Benchmark quality and publish launch documentation
+- [x] 8. Implement the evaluation runner and launch documentation
+- [ ] Complete the live benchmark and independent human review

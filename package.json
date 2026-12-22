@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "eval": "tsc -p evals/tsconfig.json && node out/eval/evals/run-eval.js"
   },
   "dependencies": {
     "next": "16.5.3",
