@@ -5,6 +5,18 @@ import { runResearchPipeline } from "../../../lib/research/pipeline";
 export const maxDuration = 300;
 const maxBytes = 16 * 1024;
 
+function localCredentials(request: Request) {
+  if (process.env.NODE_ENV !== "development" || process.env.VERCEL ||
+      process.env.DECIDRA_LOCAL_KEYS !== "1") return;
+  const host = request.headers.get("host");
+  if (!host || !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) ||
+      request.headers.get("origin") !== `http://${host}` ||
+      request.headers.get("sec-fetch-site") !== "same-origin") return;
+  const gemini = process.env.GEMINI_API_KEY?.trim();
+  const tavily = process.env.TAVILY_API_KEY?.trim();
+  if (gemini && tavily) return { gemini, tavily };
+}
+
 function tooLarge() {
   return Response.json({ errorCode: "invalid_input", message: "Request exceeds 16 KiB." }, { status: 413 });
 }
@@ -44,8 +56,10 @@ export async function POST(request: Request) {
     }, { status: 400 });
   }
   const header = `x-${provider}-key`;
-  const modelKey = request.headers.get(header)?.trim();
-  const tavilyKey = request.headers.get("x-tavily-key")?.trim();
+  const local = provider === "gemini" && request.headers.get("x-use-local-keys") === "1"
+    ? localCredentials(request) : undefined;
+  const modelKey = local?.gemini ?? request.headers.get(header)?.trim();
+  const tavilyKey = local?.tavily ?? request.headers.get("x-tavily-key")?.trim();
   if (!modelKey || !tavilyKey) {
     const missing = [!modelKey && header, !tavilyKey && "x-tavily-key"].filter(Boolean);
     return Response.json({

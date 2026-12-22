@@ -20,7 +20,7 @@ Send `POST /api/research` with a JSON body containing a required `question`, opt
 - Gemini (`gemini-3.5-flash-lite`) uses `x-gemini-key`. Set `x-model-provider` to `gemini` or omit it.
 - OpenAI (`gpt-5.4-mini`) uses `x-openai-key` and requires `x-model-provider: openai`.
 
-The route uses request headers only. Invalid providers, invalid input and missing keys return HTTP 400. Bodies over 16 KiB return 413.
+Production uses request headers only. Invalid providers, invalid input and missing keys return HTTP 400. Bodies over 16 KiB return 413.
 
 Read `application/x-ndjson` one JSON object per line. A stream begins with `run_started`. Each stage emits `stage_started` and, on completion, `stage_completed`. Search emits `sources_found` before synthesis. A `brief_ready` event includes the brief and its Markdown.
 
@@ -37,11 +37,12 @@ Use Node.js 22.24 or a compatible newer LTS release and npm.
 git clone https://github.com/Mr-Suraj1/decidra.git decidra
 cd decidra
 npm install
-cp .env.example .env.local
 npm run dev
 ```
 
-On Windows PowerShell use `Copy-Item .env.example .env.local` for the copy step. Session 1 requires no credentials. Open http://localhost:3000 and check http://localhost:3000/api/health for the status, app name and version.
+Open http://127.0.0.1:3000 and check http://127.0.0.1:3000/api/health for the status, app name and version.
+
+For optional local reuse, create a git-ignored `.env.local` in the project root. Set `DECIDRA_LOCAL_KEYS=1` and fill in `GEMINI_API_KEY` and `TAVILY_API_KEY` there. Restart `npm run dev` and check **Use Gemini and Tavily keys from the local development server**. The browser sends a flag and the server supplies both keys. This requires same-origin requests on localhost or 127.0.0.1 in development. Keep the development server private. Local files are plaintext and may sync if your folder is cloud-backed. Never upload this file or set these variables on Vercel.
 
 ## Stack and scripts
 

@@ -7,6 +7,39 @@ vi.mock("../lib/research/pipeline", async importOriginal => ({
   runResearchPipeline: vi.fn(),
 }));
 const pipeline = vi.mocked(runResearchPipeline);
+
+test("local credentials require explicit same-origin loopback development and never apply to production", async () => {
+  const local = { host: "127.0.0.1:3000", origin: "http://127.0.0.1:3000",
+    "sec-fetch-site": "same-origin", "x-use-local-keys": "1", "x-model-provider": "gemini",
+    "x-openai-key": "", "x-tavily-key": "" };
+  try {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("VERCEL", undefined);
+    vi.stubEnv("DECIDRA_LOCAL_KEYS", "1");
+    vi.stubEnv("GEMINI_API_KEY", "fixture-model");
+    vi.stubEnv("TAVILY_API_KEY", "fixture-search");
+    pipeline.mockImplementation(async function* () { yield { type: "run_started" } as const; });
+    for (const override of [{ origin: "https://example.test" }, { "x-use-local-keys": "" },
+      { "sec-fetch-site": "cross-site" }, { host: "example.test", origin: "http://example.test" },
+      { "x-model-provider": "openai" }]) {
+      expect((await post(body, { ...local, ...override })).status).toBe(400);
+    }
+    const response = await post(body, local);
+    expect(response.status).toBe(200);
+    expect(await response.text()).not.toContain("fixture");
+    expect(pipeline).toHaveBeenCalledWith(expect.objectContaining({
+      geminiKey: "fixture-model", tavilyKey: "fixture-search",
+    }));
+    vi.stubEnv("VERCEL", "1");
+    expect((await post(body, local)).status).toBe(400);
+    vi.stubEnv("VERCEL", undefined);
+    vi.stubEnv("NODE_ENV", "production");
+    expect((await post(body, local)).status).toBe(400);
+    expect(pipeline).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
 beforeEach(() => { pipeline.mockReset(); });
 
 const body = JSON.stringify({ question: " Upgrade? " });

@@ -77,8 +77,10 @@ export default function Home() {
         headers: {
           "Content-Type": "application/json",
           "x-model-provider": keys.provider,
-          [`x-${keys.provider}-key`]: keys.modelKey.trim(),
-          "x-tavily-key": keys.tavily.trim(),
+          ...(keys.local ? { "x-use-local-keys": "1" } : {
+            [`x-${keys.provider}-key`]: keys.modelKey.trim(),
+            "x-tavily-key": keys.tavily.trim(),
+          }),
         },
         body: JSON.stringify(input),
       });
@@ -87,6 +89,7 @@ export default function Home() {
         const issue = await response.json().catch(() => null);
         if (controller.signal.aborted) return;
         setError(response.status === 413 ? "Request too large. Shorten your context or options."
+          : issue?.errorCode === "missing_api_key" && keys.local ? "Check both keys in .env.local and restart the local server."
           : issue?.errorCode === "missing_api_key" ? "Enter both your model provider and Tavily API keys."
           : response.status === 400 ? "Check your question, context and options."
           : "Could not start research. Please try again.");
