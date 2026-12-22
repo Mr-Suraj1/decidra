@@ -101,7 +101,7 @@ export default function Home({ demo = false }: { demo?: boolean }) {
           : issue?.errorCode === "invalid_api_key" ? "Check your key lengths (maximum 512 characters)."
           : response.status === 413 ? "Request too large. Shorten your context or options."
           : issue?.errorCode === "missing_api_key" && keys.local ? "Check both keys in .env.local and restart the local server."
-          : issue?.errorCode === "missing_api_key" ? "Enter both your model provider and Tavily API keys."
+          : issue?.errorCode === "missing_api_key" ? "Service unavailable. Please try again later."
           : response.status === 400 ? "Check your question, context and options."
           : "Could not start research. Please try again.");
         setRun(undefined);
@@ -148,11 +148,11 @@ export default function Home({ demo = false }: { demo?: boolean }) {
       <main className={run ? "workspace" : ""}>
         <div className="intro">
           <h1>Technical decisions,<br /> backed by <em>sources you can check.</em></h1>
-          {!run && <p>{demo ? "Try the shared Gemini demo or bring your own keys." : "Bring a Gemini or OpenAI key and a Tavily key."} Decidra searches the web, drafts a cited decision brief and checks each finding against its sources.</p>}
+          {!run && <p>Decidra searches the web, drafts a cited decision brief and checks each finding against its sources.</p>}
         </div>
         {limited && !running && <p role="status" className="notice partial">
           Demo session limit reached ({sessionLimit} runs). Refresh to start a new session.
-          Runs use {demo ? "shared quota or your own keys" : "your own keys"}.
+
         </p>}
         {run && <>
           <div className="row toolbar">

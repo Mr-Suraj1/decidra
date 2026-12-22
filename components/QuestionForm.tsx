@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { limits, ResearchInputSchema, type ResearchInput } from "../lib/research/models";
-import KeySettings, { type Keys } from "./KeySettings";
+import type { Keys } from "./KeySettings";
 import Icon from "./Icon";
 
 const examples = [
@@ -20,7 +20,7 @@ type Props = {
   running: boolean;
 };
 
-export default function QuestionForm({ demo, limited, keys, changeKeys, run, error, retry, running }: Props) {
+export default function QuestionForm({ demo, limited, keys, run, error, retry, running }: Props) {
   const [question, setQuestion] = useState("");
   const [context, setContext] = useState("");
   const [options, setOptions] = useState("");
@@ -66,10 +66,10 @@ export default function QuestionForm({ demo, limited, keys, changeKeys, run, err
         </div>
         {invalid("context") && <p role="alert">Keep context within {limits.context} characters.</p>}
         {invalid("options") && <p role="alert">Enter up to {limits.options} comma-separated options, each 1–{limits.option} characters.</p>}
-        <KeySettings demo={demo} keys={keys} change={changeKeys} />
+      <p className="hint mt-3">Tavily receives your question and options for search. {keys.provider === "gemini" ? "Gemini" : "OpenAI"} receives the question, context, options and source snippets for writing and review. {keys.provider === "gemini" && "Google may use free-tier prompts and responses to improve its products. Avoid private material."}</p>
         {error && <p id="outcome" tabIndex={-1} role="alert">{error}</p>}
         <div className="row actions">
-          <span className="hint">{!ready && !limited && (shared || keys.local ? "Question required" : "Question and both keys required")}</span>
+          <span className="hint">{!ready && !limited && (shared || keys.local ? "Question required" : "Service unavailable")}</span>
           <button className="primary" disabled={!ready}>
             {retry ? "Retry" : "Generate decision brief"} <Icon name="arrow" />
           </button>

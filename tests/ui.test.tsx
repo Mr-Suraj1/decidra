@@ -40,7 +40,7 @@ test("split UTF-8, incomplete lines, invalid events and terminal without a newli
   expect(events).toEqual([early, success]);
 });
 
-function setup(demo = false) {
+function setup(demo = true) {
   let stream!: ReadableStreamDefaultController<Uint8Array>;
   const fetchFn = vi.fn<typeof fetch>(async () => new Response(new ReadableStream({
     start(controller) { stream = controller; },
@@ -51,9 +51,6 @@ function setup(demo = false) {
   const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
   function fill() {
     change("Decision question", brief.question);
-    change("Model provider", "openai");
-    change("OpenAI API key", "fixture-openai");
-    change("Tavily API key", "fixture-tavily");
   }
   async function emit(...events: RunEvent[]) {
     await act(async () => {
@@ -63,24 +60,18 @@ function setup(demo = false) {
   return { fetchFn, generate, change, fill, emit };
 }
 
-test("examples only fill the question and both keys are required", () => {
+test("examples work without API-key fields", () => {
   const { generate, fetchFn, change } = setup();
   expect(generate.disabled).toBe(true);
+  expect(screen.queryByLabelText(/API key/i)).toBeNull();
   fireEvent.click(screen.getByText(/Should we migrate/));
   expect((screen.getByLabelText("Decision question") as HTMLTextAreaElement).value).toContain("Next.js");
   expect(fetchFn).not.toHaveBeenCalled();
-  change("Model provider", "openai");
-  change("OpenAI API key", "fixture");
-  expect(generate.disabled).toBe(true);
-  change("Tavily API key", "fixture");
   expect(generate.disabled).toBe(false);
-  change("Decision question", "   ");
+  change("Decision question", "  ");
   expect(generate.disabled).toBe(true);
-  fireEvent.click(screen.getByText("Clear keys"));
-  expect((screen.getByLabelText("OpenAI API key") as HTMLInputElement).value).toBe("");
-});
-
-test("progress, early sources, cited brief, warning, latency and memory-only keys", async () => {
+  });
+  test("progress, early sources, cited brief, warning, latency and memory-only keys", async () => {
   const { generate, fill, emit, fetchFn } = setup();
   fill();
   fireEvent.click(generate);
@@ -102,13 +93,15 @@ test("progress, early sources, cited brief, warning, latency and memory-only key
   const [url, request] = fetchFn.mock.calls[0];
   expect(url).toBe("/api/research");
   expect(JSON.parse(String(request?.body))).toEqual({ question: brief.question });
-  expect(request?.headers).toMatchObject({ "x-openai-key": "fixture-openai", "x-tavily-key": "fixture-tavily" });
+  expect(request?.headers).toMatchObject({ "x-model-provider": "gemini" });
+  expect(request?.headers).not.toHaveProperty("x-gemini-key");
+  expect(request?.headers).not.toHaveProperty("x-tavily-key");
   expect(localStorage.length + sessionStorage.length).toBe(0);
   expect(document.cookie).toBe("");
   expect(location.href).not.toContain("fixture");
   vi.stubGlobal("scrollTo", vi.fn());
   fireEvent.click(screen.getByText("New decision"));
-  expect((screen.getByLabelText("Tavily API key") as HTMLInputElement).value).toBe("fixture-tavily");
+  expect(screen.queryByLabelText(/API key/i)).toBeNull();
   expect((screen.getByLabelText("Decision question") as HTMLTextAreaElement).value).toBe("");
 });
 
@@ -149,62 +142,30 @@ test.each([400, 413])("HTTP %i restores editable form with inline error", async 
   expect(generate.disabled).toBe(false);
 });
 
-test("switches key links, clears the old credential and sends only the selected key", async () => {
-  const { generate, change, fetchFn, emit } = setup();
-  expect(screen.getByRole("link", { name: /free Gemini/ }).getAttribute("href"))
-    .toBe("https://aistudio.google.com/apikey");
-  change("Gemini API key", "first-fixture");
-  change("Model provider", "openai");
-  expect((screen.getByLabelText("OpenAI API key") as HTMLInputElement).value).toBe("");
-  expect(screen.getByRole("link", { name: /OpenAI/ }).getAttribute("href")).toBe("https://platform.openai.com/");
-  change("OpenAI API key", "second-fixture");
-  change("Model provider", "gemini");
-  expect((screen.getByLabelText("Gemini API key") as HTMLInputElement).value).toBe("");
+test("unavailable server keys prevent a run", () => {
+  const { generate, change, fetchFn } = setup(false);
   change("Decision question", brief.question);
-  change("Gemini API key", "gemini-fixture");
-  change("Tavily API key", "tavily-fixture");
-  fireEvent.click(generate);
-  await emit(output, success);
-  const init = fetchFn.mock.calls[0][1];
-  expect(init?.headers).toMatchObject({ "x-model-provider": "gemini", "x-gemini-key": "gemini-fixture" });
-  expect(init?.headers).not.toHaveProperty("x-openai-key");
-  expect(screen.getByText(/Gemini free tier: \$0/)).toBeTruthy();
-  expect(localStorage.length + sessionStorage.length).toBe(0);
-  expect(document.cookie).toBe("");
-  expect(location.href).not.toContain("fixture");
-});
-
-test("panel visibility, privacy, status, limits and clearing", () => {
+  expect(generate.disabled).toBe(true);
+  expect(screen.getByText("Service unavailable")).toBeTruthy();
+  expect(fetchFn).not.toHaveBeenCalled();
+  });
+  test("panel visibility, privacy, status, limits and clearing", () => {
   const { change } = setup();
+  expect(screen.queryByLabelText(/API key/i)).toBeNull();
+  expect(screen.queryByText(/API keys/i)).toBeNull();
   expect(screen.getByText(/Google may use/)).toBeTruthy();
   expect(screen.getByLabelText("Decision question").getAttribute("maxlength")).toBe(String(limits.question));
   fireEvent.click(screen.getByText(/Context and options/));
   expect(screen.getByLabelText("Context").getAttribute("maxlength")).toBe(String(limits.context));
   change("Options to compare", "one,two");
   expect(screen.getByText(`2/${limits.options} options · ${limits.option} characters each`)).toBeTruthy();
-  change("Gemini API key", "short");
-  change("Tavily API key", "fixture");
-  expect(screen.getByText(/Both keys set/)).toBeTruthy();
-  const field = screen.getByLabelText("Gemini API key") as HTMLInputElement;
-  expect(field.type).toBe("password");
-  fireEvent.click(screen.getByLabelText("Show Gemini key"));
-  expect(field.type).toBe("text");
-  fireEvent.click(screen.getByLabelText("Hide Gemini key"));
-  expect(field.type).toBe("password");
-  change("Model provider", "openai");
-  expect(screen.queryByText(/Google may use/)).toBeNull();
-  expect(screen.getByText(/OpenAI receives/)).toBeTruthy();
-  fireEvent.click(screen.getByText("Clear keys"));
-  expect(screen.getByText(/API keys · Both keys required/)).toBeTruthy();
 });
 
 test("shared demo sends no keys, blocks partial pairs and resets the session on reload", async () => {
   const { change, generate, emit, fetchFn } = setup(true);
   change("Decision question", "Upgrade?");
-  change("Tavily API key", "partial");
-  expect(generate.disabled).toBe(true);
-  change("Tavily API key", "");
-  for (let i = 0; i < 10; i++) {
+  expect(generate.disabled).toBe(false);
+    for (let i = 0; i < 10; i++) {
     fireEvent.click(generate);
     await emit({ type: "run_failed", stage: "search", status: "failed", errorCode: "provider_timeout",
       message: "Timeout", latencySeconds: 1 });
