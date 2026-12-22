@@ -80,7 +80,7 @@ textarea, input {
 }
 textarea { margin-bottom: 10px; }
 #question { min-height: 88px; font-size: 17px; padding: 14px; }
-::placeholder { color: #647677; }
+::placeholder { color: #506365; }
 .textButton, .accent { color: var(--teal); }
 .textButton { font-size: 13px; min-height: 32px; }
 .textButton:hover { text-decoration: underline; }
@@ -149,3 +149,11 @@ button.badge:hover { text-decoration: underline; }
   .toolbar { flex-wrap: wrap; }
   .workspace h1 { font-size: 25px; }
 }
+button, a, select, summary, .textButton { min-height: 40px; min-width: 40px; }
+.keys summary { cursor: pointer; font-weight: 600; font-size: 14px; padding: 9px 0; }
+.keys a { display: inline-flex; gap: 5px; align-items: center; font-size: 13px; color: var(--teal); text-decoration: underline; }
+.keys .row { flex-wrap: wrap; }
+.keys .pair .row { flex-wrap: nowrap; }
+.keys input[type=checkbox] { width: 40px; height: 40px; }
+.keys select { max-width: 100%; }
+#outcome:focus { outline: 3px solid var(--teal); outline-offset: 3px; }

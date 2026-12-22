@@ -3,10 +3,12 @@ import { z } from "zod";
 const text = z.string().trim().min(1);
 const sourceId = z.string().regex(/^S[1-9]\d*$/);
 
+export const limits = { question: 300, context: 2000, options: 5, option: 60 } as const;
+
 export const ResearchInputSchema = z.strictObject({
-  question: text.max(300),
-  context: z.string().trim().max(2000).optional(),
-  options: z.array(text.max(60)).max(5).optional(),
+  question: z.string().max(limits.question).trim().min(1),
+  context: z.string().max(limits.context).trim().optional(),
+  options: z.array(text.max(limits.option)).max(limits.options).optional(),
 });
 export type ResearchInput = z.infer<typeof ResearchInputSchema>;
 

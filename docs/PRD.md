@@ -10,6 +10,8 @@
 
 ### Changelog
 
+- **Session 7 (owner decision).** The public production demo may spend the owner's Gemini and Tavily quota without a passcode. Anyone can exhaust the shared allowance. Visitors can still supply a complete pair of keys. This supersedes the original BYOK-only cost assumption.
+
 - **Session 6.5:** Gemini 3.5 Flash-Lite is now the default for synthesis and review. The owner's OpenAI credits ran out, and a free-tier key lowers the barrier for visitors. OpenAI remains optional. Visitors supply their selected model key and a Tavily key.
 
 - **v1.2 (20 Dec 2026):** Project renamed ResearchMind → **Decidra** with tagline "Technical decisions, backed by sources you can check." Portfolio project; name collision accepted by owner (see Name note above).
@@ -48,7 +50,7 @@ The missing piece is a fast first draft **with an evidence trail**: a recommenda
 - Flag claims that no source supports instead of hiding them.
 - Prefer primary sources: official documentation, release notes/changelogs, and official GitHub repositories over blogs and aggregators.
 - Make failures recoverable: a failed run ends in a clear state with an explicit retry, never a stuck session or a silent repeat.
-- The public demo must open instantly at any hour — no sleep/wake screen — and must not cost the owner money when strangers use it (BYOK: bring your own API keys).
+- The public demo must open instantly at any hour — no sleep/wake screen — and supports a shared Gemini allowance and optional visitor keys.
 - Look and feel like a real product, not a prototype dashboard.
 - Be reproducible: a new person can install, run, and deploy it from the README alone.
 
@@ -77,7 +79,7 @@ The missing piece is a fast first draft **with an evidence trail**: a recommenda
    - **Decision question** (required), e.g. "Should we migrate from Next.js 14 to Next.js 15 now?"
    - **Context** (optional): current stack, project size, deadline, constraints.
    - **Options to compare** (optional): e.g. "Stay on 14" vs "Migrate to 15."
-   - **API keys** (demo mode): their own OpenAI and Tavily keys, entered in a settings panel.
+   - **API keys** (demo mode): leave both fields empty for a configured shared Gemini demo or enter Gemini or OpenAI plus Tavily.
 3. User clicks **Generate Decision Brief**.
 4. The UI shows real stage progress streamed from the server: Searching sources → Building evidence → Writing brief → Verifying citations. Sources appear in a side panel as soon as they are collected.
 5. The brief appears with sources listed, unsupported claims flagged, and a Markdown download button.
@@ -106,7 +108,7 @@ Every brief must contain these sections, in this order:
 - **FR7 — One pipeline, streamed:** A single pipeline module runs the stages and streams progress events to the UI over the API route. There is exactly one implementation of the workflow.
 - **FR8 — Terminal states:** Every run ends as Success, Partial (some stages completed), or Failed, with the reason shown. Retry is always user-triggered.
 - **FR9 — Markdown export:** The full brief, including sources and unsupported claims, downloads as a `.md` file.
-- **FR10 — BYOK demo mode:** On the hosted demo, users supply their own OpenAI and Tavily keys. Keys are kept in browser memory only (never in localStorage, never logged, never stored server-side), sent over HTTPS to the app's own API route for that single run, and the owner's keys are never used for public traffic.
+- **FR10 — Public demo and BYOK.** On Vercel production only, keyless Gemini runs use the server's GEMINI_API_KEY and TAVILY_API_KEY when both exist. The owner configures these privately. Never send shared secrets to the browser, log them or commit them. Visitor keys stay in page memory and travel via HTTPS headers for each run. Require a full pair for BYOK. OpenAI always requires visitor credentials.
 - **FR11 — Cost and latency visibility:** Each run reports time taken and, where the provider allows, a token/cost estimate.
 
 ## 9. Technical architecture (decided)
@@ -118,7 +120,7 @@ Why this stack:
 - **No sleep mode:** There is no always-on server. The page is served instantly and API routes run on demand per request, so the demo never shows a wake-up screen. (Streamlit Community Cloud sleeps after ~12 hours idle; free backends such as Render sleep after 15 minutes — both rejected for this reason.)
 - **Long runs fit:** A research run takes roughly 30–90 seconds. Vercel Hobby functions can run up to 300 seconds, and progress is streamed to the UI so the user sees each stage complete.
 - **Product-quality UI:** Fully custom React UI — sources side panel, claim-level citation chips, unsupported claims visually distinct.
-- **Simpler pipeline:** The workflow is API calls plus validation logic. Direct Tavily + OpenAI calls with schema-validated structured output replace LangChain; less dependency surface, easier tests.
+- **Simpler pipeline:** The workflow is API calls plus validation logic. Direct Tavily + Gemini or OpenAI calls with schema-validated structured output replace LangChain; less dependency surface, easier tests.
 - **Owner's existing skills:** Next.js + Vercel is already the owner's proven stack (Invoflow, DeflectAI). Python/FastAPI is already showcased in those projects, so nothing is lost portfolio-wise.
 
 ### Pipeline stages
@@ -139,7 +141,7 @@ Design principles:
 
 ### API design
 
-- `POST /api/research` — accepts question, context, options; BYOK keys arrive in request headers (`x-openai-key`, `x-tavily-key`) so they never appear in URLs or logs. Responds with a streamed sequence of events: `stage_started`, `sources_found`, `stage_completed`, `brief_ready`, `run_failed` (each with a small JSON payload). The route declares `maxDuration = 300`.
+- `POST /api/research` — accepts question, context, options; BYOK keys arrive in request headers (`x-gemini-key` or `x-openai-key`, plus `x-tavily-key`, with `x-model-provider` defaulting to Gemini) so they never appear in URLs or logs. Responds with a streamed sequence of events: `stage_started`, `sources_found`, `stage_completed`, `brief_ready`, `run_failed` (each with a small JSON payload). The route declares `maxDuration = 300`.
 - `GET /api/health` — returns app status and version; used for uptime checks and README badge.
 - Local development may read keys from `.env.local` instead of BYOK headers; `.env.example` contains placeholders only.
 
@@ -159,7 +161,7 @@ All provider responses and model outputs are parsed through these schemas; anyth
 - Model/search output is rendered as sanitized Markdown/React components — raw HTML from model output is never injected into the page.
 - BYOK keys: memory-only in the browser, HTTPS only, header transport, never logged, never persisted server-side. The UI states this plainly next to the key fields.
 - No secrets in logs; user questions and source text are not logged by default.
-- Basic abuse controls on the API route: request size limits, per-IP rate limiting (best-effort in serverless), and a per-session run limit in the UI. Since demo runs spend the visitor's own keys, owner cost risk is near zero.
+- Basic abuse controls on the API route: request size limits, per-IP rate limiting (best-effort in serverless), and a per-session run limit in the UI. Both modes share a per-instance IP bucket of five runs refilling over ten minutes and a ten-run page limit. These do not cap total spend.
 - Dependencies pinned via lockfile; the app must build cleanly (`next build`) and deploy to Vercel from the README alone.
 
 ## 12. UX requirements
@@ -252,7 +254,7 @@ Time-boxed to protect GATE preparation: one session at a time, alternate days, o
 - **Session 4 — Verification.** Code-level citation validation, unsupported-claim flagging, reviewer pass with evidence, insufficient-evidence outcome. *Done when:* a deliberately fake citation in a test fixture is caught and flagged.
 - **Session 5 — Pipeline API + streaming + terminal states.** `/api/research` streams stage events; timeouts, bounded retries, run deadline; success/partial/failed states; explicit retry semantics. *Done when:* killing a provider mid-run produces a clear failed/partial event stream and never auto-reruns.
 - **Session 6 — Product UI.** Question form with examples, live progress, sources side panel, citation chips linked to sources, unsupported-claim styling, Markdown download. *Done when:* the full flow works end-to-end on the deployed URL and looks like a product, not a prototype.
-- **Session 7 — BYOK + safety + polish.** Key settings panel (memory-only keys, privacy note), input limits, rate limiting, sanitized rendering, mobile/keyboard/screen-reader check. *Done when:* a visitor can run the demo entirely on their own keys and the owner's keys are never touched.
+- **Session 7 — BYOK + safety + polish.** Key settings panel (memory-only keys, privacy note), input limits, rate limiting, sanitized rendering, mobile/keyboard/screen-reader check. *Done when:* visitors can run with shared or personal credentials without exposing or combining them.
 - **Session 8 — Evals + launch polish.** 20-question benchmark run, metrics recorded in README, architecture doc, demo GIF/video, resume bullets. *Done when:* README shows real numbers (citation resolution, claim support, latency, cost) from the benchmark.
 
 ## 16. Definition of done
@@ -277,7 +279,7 @@ Decided (owner-approved, 20 Dec 2026):
 
 1. **Niche:** Technical decision briefs for developers are the product's one job.
 2. **UI + hosting:** Next.js full-stack on Vercel. Streamlit rejected (sleep mode, prototype-grade UI). Separate FastAPI backend rejected (free hosts sleep; paid always-on adds cost and a second deployment).
-3. **BYOK:** Hosted demo runs on visitors' own OpenAI/Tavily keys; owner's keys never serve public traffic.
+3. **Shared demo + BYOK.** Owner accepts shared quota exhaustion. No login or passcode is required. Removing the shared credentials and redeploying restores BYOK-only operation.
 4. **Scraper:** Arbitrary URL scraping removed for this version (security risk, low value vs. structured search).
 5. **Language/framework:** TypeScript end-to-end; LangChain dropped in favour of direct provider calls with schema-validated output.
 

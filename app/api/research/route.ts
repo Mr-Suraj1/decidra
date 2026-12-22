@@ -1,3 +1,5 @@
+import { demoKeys } from "../../../lib/demo";
+import { retryAfter } from "../../../lib/rate-limit";
 import { messages } from "../../../lib/research/errors";
 import { ResearchInputSchema } from "../../../lib/research/models";
 import { runResearchPipeline } from "../../../lib/research/pipeline";
@@ -56,15 +58,29 @@ export async function POST(request: Request) {
     }, { status: 400 });
   }
   const header = `x-${provider}-key`;
-  const local = provider === "gemini" && request.headers.get("x-use-local-keys") === "1"
-    ? localCredentials(request) : undefined;
-  const modelKey = local?.gemini ?? request.headers.get(header)?.trim();
-  const tavilyKey = local?.tavily ?? request.headers.get("x-tavily-key")?.trim();
+  const names = ["x-gemini-key", "x-openai-key", "x-tavily-key"];
+  if (names.some(name => (request.headers.get(name)?.length ?? 0) > 512)) {
+    return Response.json({ errorCode: "invalid_api_key", message: "API keys cannot exceed 512 characters." },
+      { status: 400 });
+  }
+  // Never combine visitor and owner credentials, even for a partial pair.
+  const byok = names.some(name => request.headers.has(name));
+  const shared = provider === "gemini" && !byok
+    ? request.headers.get("x-use-local-keys") === "1" ? localCredentials(request) : demoKeys()
+    : undefined;
+  const modelKey = shared?.gemini ?? request.headers.get(header)?.trim();
+  const tavilyKey = shared?.tavily ?? request.headers.get("x-tavily-key")?.trim();
   if (!modelKey || !tavilyKey) {
     const missing = [!modelKey && header, !tavilyKey && "x-tavily-key"].filter(Boolean);
     return Response.json({
       errorCode: "missing_api_key", message: `Missing required headers: ${missing.join(", ")}.`,
     }, { status: 400 });
+  }
+
+  const seconds = retryAfter(request.headers);
+  if (seconds) {
+    return Response.json({ errorCode: "rate_limited", message: `Try again in ${seconds} seconds.` },
+      { status: 429, headers: { "Retry-After": String(seconds), "Cache-Control": "no-store" } });
   }
 
   const model = provider === "gemini"

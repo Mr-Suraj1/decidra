@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
+import SourceList from "../components/SourceList";
+import { limits } from "../lib/research/models";
 import { afterEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import Home from "../app/page";
+import Home from "../components/Home";
 import { readEvents } from "../components/stream";
 import type { RunEvent } from "../lib/research/events";
 
@@ -38,13 +40,13 @@ test("split UTF-8, incomplete lines, invalid events and terminal without a newli
   expect(events).toEqual([early, success]);
 });
 
-function setup() {
+function setup(demo = false) {
   let stream!: ReadableStreamDefaultController<Uint8Array>;
   const fetchFn = vi.fn<typeof fetch>(async () => new Response(new ReadableStream({
     start(controller) { stream = controller; },
   })));
   vi.stubGlobal("fetch", fetchFn);
-  render(<Home />);
+  render(<Home demo={demo} />);
   const generate = screen.getByRole("button", { name: "Generate decision brief" }) as HTMLButtonElement;
   const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
   function fill() {
@@ -102,6 +104,8 @@ test("progress, early sources, cited brief, warning, latency and memory-only key
   expect(JSON.parse(String(request?.body))).toEqual({ question: brief.question });
   expect(request?.headers).toMatchObject({ "x-openai-key": "fixture-openai", "x-tavily-key": "fixture-tavily" });
   expect(localStorage.length + sessionStorage.length).toBe(0);
+  expect(document.cookie).toBe("");
+  expect(location.href).not.toContain("fixture");
   vi.stubGlobal("scrollTo", vi.fn());
   fireEvent.click(screen.getByText("New decision"));
   expect((screen.getByLabelText("Tavily API key") as HTMLInputElement).value).toBe("fixture-tavily");
@@ -166,4 +170,74 @@ test("switches key links, clears the old credential and sends only the selected 
   expect(init?.headers).not.toHaveProperty("x-openai-key");
   expect(screen.getByText(/Gemini free tier: \$0/)).toBeTruthy();
   expect(localStorage.length + sessionStorage.length).toBe(0);
+  expect(document.cookie).toBe("");
+  expect(location.href).not.toContain("fixture");
+});
+
+test("panel visibility, privacy, status, limits and clearing", () => {
+  const { change } = setup();
+  expect(screen.getByText(/Google may use/)).toBeTruthy();
+  expect(screen.getByLabelText("Decision question").getAttribute("maxlength")).toBe(String(limits.question));
+  fireEvent.click(screen.getByText(/Context and options/));
+  expect(screen.getByLabelText("Context").getAttribute("maxlength")).toBe(String(limits.context));
+  change("Options to compare", "one,two");
+  expect(screen.getByText(`2/${limits.options} options · ${limits.option} characters each`)).toBeTruthy();
+  change("Gemini API key", "short");
+  change("Tavily API key", "fixture");
+  expect(screen.getByText(/Both keys set/)).toBeTruthy();
+  const field = screen.getByLabelText("Gemini API key") as HTMLInputElement;
+  expect(field.type).toBe("password");
+  fireEvent.click(screen.getByLabelText("Show Gemini key"));
+  expect(field.type).toBe("text");
+  fireEvent.click(screen.getByLabelText("Hide Gemini key"));
+  expect(field.type).toBe("password");
+  change("Model provider", "openai");
+  expect(screen.queryByText(/Google may use/)).toBeNull();
+  expect(screen.getByText(/OpenAI receives/)).toBeTruthy();
+  fireEvent.click(screen.getByText("Clear keys"));
+  expect(screen.getByText(/API keys · Both keys required/)).toBeTruthy();
+});
+
+test("shared demo sends no keys, blocks partial pairs and resets the session on reload", async () => {
+  const { change, generate, emit, fetchFn } = setup(true);
+  change("Decision question", "Upgrade?");
+  change("Tavily API key", "partial");
+  expect(generate.disabled).toBe(true);
+  change("Tavily API key", "");
+  for (let i = 0; i < 10; i++) {
+    fireEvent.click(generate);
+    await emit({ type: "run_failed", stage: "search", status: "failed", errorCode: "provider_timeout",
+      message: "Timeout", latencySeconds: 1 });
+    expect(document.activeElement?.id).toBe("outcome");
+  }
+  expect(fetchFn.mock.calls[0][1]?.headers).toEqual({
+    "Content-Type": "application/json", "x-model-provider": "gemini",
+  });
+  expect(generate.disabled).toBe(true);
+  expect(screen.getByText(/Demo session limit reached/)).toBeTruthy();
+  cleanup();
+  setup(true);
+  expect(screen.queryByText(/Demo session limit reached/)).toBeNull();
+});
+
+test("hostile source text stays text and unsafe URLs cannot be opened", () => {
+  const title = "<img src=x>";
+  const snippet = "<script>text</script>";
+  render(<SourceList active="" sources={[{ ...sources[0], title, snippet, url: "javascript:void(0)" }]} />);
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(document.querySelector("img,script")).toBeNull();
+  expect(document.body.textContent).toContain(title);
+  expect(document.body.textContent).toContain(snippet);
+});
+
+test("a rejected run shows safe retry timing and never echoes provider details", async () => {
+  const { fetchFn, generate, fill } = setup();
+  fill();
+  fetchFn.mockResolvedValueOnce(Response.json({ message: "fixture-openai" },
+    { status: 429, headers: { "Retry-After": "42" } }));
+  fireEvent.click(generate);
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("42 seconds");
+  expect(alert.textContent).not.toContain("fixture");
+  expect(document.activeElement).toBe(alert);
 });

@@ -12,7 +12,7 @@ export default function ProgressSteps({ provider, progress, result, interrupted 
   interrupted?: string;
 }) {
   return (
-    <div aria-live="polite" aria-atomic="true">
+    <div>
       <ol className="steps card">
         {(["search", "synthesis", "verification"] as const).map(stage => {
           const step = progress[stage];
@@ -20,13 +20,16 @@ export default function ProgressSteps({ provider, progress, result, interrupted 
           return (
             <li key={stage} className={state}>
               <strong>{labels[stage]}</strong>
-              <span>{state}{typeof step === "number" && ` · ${(step / 1000).toFixed(2)}s`}</span>
+              <span aria-live="polite" aria-atomic="true">
+                <span className="sr-only">{labels[stage]} </span>
+                <span>{state}{typeof step === "number" && ` · ${(step / 1000).toFixed(2)}s`}</span>
+              </span>
             </li>
           );
         })}
       </ol>
-      {interrupted && <p className="failed notice">{interrupted}</p>}
-      {result && <div className={`notice ${result.status}`}>
+      {interrupted && <p id="outcome" tabIndex={-1} role="status" className="failed notice">{interrupted}</p>}
+      {result && <div id="outcome" role="status" tabIndex={-1} className={`notice ${result.status}`}>
         {result.status === "failed" && <strong>{labels[result.stage]} failed. </strong>}
         {result.status === "partial" && <strong>Partial brief. </strong>}
         {result.status === "success" ? "Brief complete." : result.message}
