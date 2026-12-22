@@ -1,4 +1,4 @@
-import { demoKeys } from "../../../lib/demo";
+import { demoKeys, localEnabled } from "../../../lib/demo";
 import { retryAfter } from "../../../lib/rate-limit";
 import { messages } from "../../../lib/research/errors";
 import { ResearchInputSchema } from "../../../lib/research/models";
@@ -8,8 +8,7 @@ export const maxDuration = 300;
 const maxBytes = 16 * 1024;
 
 function localCredentials(request: Request) {
-  if (process.env.NODE_ENV !== "development" || process.env.VERCEL ||
-      process.env.DECIDRA_LOCAL_KEYS !== "1") return;
+  if (!localEnabled()) return;
   const host = request.headers.get("host");
   if (!host || !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) ||
       request.headers.get("origin") !== `http://${host}` ||

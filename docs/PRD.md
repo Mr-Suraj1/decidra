@@ -10,9 +10,11 @@
 
 ### Changelog
 
-- **Session 7 (owner decision).** The public production demo may spend the owner's Gemini and Tavily quota without a passcode. Anyone can exhaust the shared allowance. Visitors can still supply a complete pair of keys. This supersedes the original BYOK-only cost assumption.
+- **22 December 2026 · Keyless UI.** The public page runs on the owner's Gemini and Tavily quota. No key fields, passcode or model selector. BYOK and OpenAI remain available through the API only. The owner accepts that quota exhaustion can stop all UI runs until reset.
 
-- **Session 6.5:** Gemini 3.5 Flash-Lite is now the default for synthesis and review. The owner's OpenAI credits ran out, and a free-tier key lowers the barrier for visitors. OpenAI remains optional. Visitors supply their selected model key and a Tavily key.
+- **Session 7 (owner decision).** The public production demo may spend the owner's Gemini and Tavily quota without a passcode. Anyone can exhaust the shared allowance. API clients can supply a complete pair of keys. This supersedes the original BYOK-only cost assumption.
+
+- **Session 6.5:** Gemini 3.5 Flash-Lite is now the default for synthesis and review. The owner's OpenAI credits ran out, and a free-tier key lowers the barrier for visitors. OpenAI remains optional. API clients supply their selected model key and a Tavily key.
 
 - **v1.2 (20 Dec 2026):** Project renamed ResearchMind → **Decidra** with tagline "Technical decisions, backed by sources you can check." Portfolio project; name collision accepted by owner (see Name note above).
 - **v1.1 (20 Dec 2026):** UI/hosting decision changed from Streamlit to **Next.js full-stack on Vercel** (owner decision). Reason: Streamlit Community Cloud apps sleep after ~12 hours without traffic and show visitors a wake-up screen, and the UI cannot reach product quality. With Next.js API routes there is no separate server to sleep, the UI is fully custom, and hosting stays free. The pipeline moves from Python/LangChain to TypeScript with direct provider API calls. Plan grows from 7 sessions / 12–15 hours to 8 sessions / 15–18 hours.
@@ -50,7 +52,7 @@ The missing piece is a fast first draft **with an evidence trail**: a recommenda
 - Flag claims that no source supports instead of hiding them.
 - Prefer primary sources: official documentation, release notes/changelogs, and official GitHub repositories over blogs and aggregators.
 - Make failures recoverable: a failed run ends in a clear state with an explicit retry, never a stuck session or a silent repeat.
-- The public demo must open instantly at any hour — no sleep/wake screen — and supports a shared Gemini allowance and optional visitor keys.
+- The public demo must open instantly at any hour — no sleep/wake screen — and supports a shared Gemini allowance and API-only personal credentials.
 - Look and feel like a real product, not a prototype dashboard.
 - Be reproducible: a new person can install, run, and deploy it from the README alone.
 
@@ -69,7 +71,7 @@ The missing piece is a fast first draft **with an evidence trail**: a recommenda
 2. As a developer, I can click from any claim in the brief to the exact source that supports it.
 3. As a developer, I can see which claims the system could not support, so I know what not to trust.
 4. As a developer, I can download the brief as Markdown and keep it as a decision record in my repo.
-5. As a visitor to the public demo, the page loads instantly whenever I open it, and I can try the tool with my own API keys without creating an account.
+5. As a visitor to the public demo, the page loads instantly whenever I open it, and I can try the tool without entering keys without creating an account.
 6. As the owner, I can prove quality with numbers: citation resolution rate, claim-support rate, latency, and cost per brief.
 
 ## 6. Core user flow
@@ -79,7 +81,7 @@ The missing piece is a fast first draft **with an evidence trail**: a recommenda
    - **Decision question** (required), e.g. "Should we migrate from Next.js 14 to Next.js 15 now?"
    - **Context** (optional): current stack, project size, deadline, constraints.
    - **Options to compare** (optional): e.g. "Stay on 14" vs "Migrate to 15."
-   - **API keys** (demo mode): leave both fields empty for a configured shared Gemini demo or enter Gemini or OpenAI plus Tavily.
+   - The UI automatically uses server credentials.
 3. User clicks **Generate Decision Brief**.
 4. The UI shows real stage progress streamed from the server: Searching sources → Building evidence → Writing brief → Verifying citations. Sources appear in a side panel as soon as they are collected.
 5. The brief appears with sources listed, unsupported claims flagged, and a Markdown download button.
@@ -108,7 +110,7 @@ Every brief must contain these sections, in this order:
 - **FR7 — One pipeline, streamed:** A single pipeline module runs the stages and streams progress events to the UI over the API route. There is exactly one implementation of the workflow.
 - **FR8 — Terminal states:** Every run ends as Success, Partial (some stages completed), or Failed, with the reason shown. Retry is always user-triggered.
 - **FR9 — Markdown export:** The full brief, including sources and unsupported claims, downloads as a `.md` file.
-- **FR10 — Public demo and BYOK.** On Vercel production only, keyless Gemini runs use the server's GEMINI_API_KEY and TAVILY_API_KEY when both exist. The owner configures these privately. Never send shared secrets to the browser, log them or commit them. Visitor keys stay in page memory and travel via HTTPS headers for each run. Require a full pair for BYOK. OpenAI always requires visitor credentials.
+- **FR10 — Public demo and BYOK.** On Vercel production only, keyless Gemini runs use the server's GEMINI_API_KEY and TAVILY_API_KEY when both exist. The owner configures these privately. Never send shared secrets to the browser, log them or commit them. API clients can supply a complete key pair via HTTPS headers. OpenAI requires this.
 - **FR11 — Cost and latency visibility:** Each run reports time taken and, where the provider allows, a token/cost estimate.
 
 ## 9. Technical architecture (decided)
@@ -159,7 +161,7 @@ All provider responses and model outputs are parsed through these schemas; anyth
 - Missing or invalid API keys produce a clear in-app message, never a traceback or a blank page.
 - Every provider call has a timeout; the whole run has a deadline; retries per stage are bounded (max 2) and visible in the progress UI.
 - Model/search output is rendered as sanitized Markdown/React components — raw HTML from model output is never injected into the page.
-- BYOK keys: memory-only in the browser, HTTPS only, header transport, never logged, never persisted server-side. The UI states this plainly next to the key fields.
+- The page sends no keys. API-only credentials are used for the request and never persisted or logged by the app.
 - No secrets in logs; user questions and source text are not logged by default.
 - Basic abuse controls on the API route: request size limits, per-IP rate limiting (best-effort in serverless), and a per-session run limit in the UI. Both modes share a per-instance IP bucket of five runs refilling over ten minutes and a ten-run page limit. These do not cap total spend.
 - Dependencies pinned via lockfile; the app must build cleanly (`next build`) and deploy to Vercel from the README alone.
@@ -170,7 +172,7 @@ All provider responses and model outputs are parsed through these schemas; anyth
 - Progress reflects real streamed stage events, including failed/skipped states. Sources appear as soon as they are found, before the brief is written.
 - Example questions are real clickable buttons that fill the form.
 - Citation chips in the brief scroll to / highlight the matching source in the side panel. Unsupported claims are visually distinct (warning style).
-- API key settings are one click away, with a plain-language note on how keys are handled.
+- Show provider privacy information without collecting credentials.
 - Fully usable on mobile; form, progress, and download work by keyboard; status changes are announced to screen readers.
 
 ## 13. Evaluation plan (how we prove it is good)
@@ -178,7 +180,7 @@ All provider responses and model outputs are parsed through these schemas; anyth
 - **Benchmark set:** 20 representative technical decision questions (migrations, library choices, tool adoption), fixed in `evals/topics.json`.
 - **Metrics per run:** citation resolution rate (cited IDs that exist — target 100%), claim-support rate (sampled findings a human confirms the source supports — target ≥ 90%), primary-source share, latency, cost per brief.
 - **Failure fixtures:** no search results, provider timeout, invalid key, empty evidence — all must end in a clear terminal state.
-- **Baseline comparison:** For the same 20 questions, note what a plain chatbot answer gives vs. the brief — specifically, can the user verify claims faster with Decidra? If not, the product has failed its purpose.
+- **Baseline comparison:** For five fixed questions covering all categories, note what a plain chatbot answer gives vs. the brief — specifically, can the user verify claims faster with Decidra? If not, the product has failed its purpose.
 
 ## 14. Project restructure
 
@@ -201,7 +203,6 @@ Decidra/
 │       └── health/route.ts      # GET — status/version
 ├── components/
 │   ├── QuestionForm.tsx         # Question, context, options, examples
-│   ├── KeySettings.tsx          # BYOK key fields + privacy note
 │   ├── ProgressSteps.tsx        # Live stage progress
 │   ├── BriefView.tsx            # Recommendation, reasons, risks, next steps
 │   ├── SourceList.tsx           # Side panel of sources (S1…Sn)
@@ -254,7 +255,7 @@ Time-boxed to protect GATE preparation: one session at a time, alternate days, o
 - **Session 4 — Verification.** Code-level citation validation, unsupported-claim flagging, reviewer pass with evidence, insufficient-evidence outcome. *Done when:* a deliberately fake citation in a test fixture is caught and flagged.
 - **Session 5 — Pipeline API + streaming + terminal states.** `/api/research` streams stage events; timeouts, bounded retries, run deadline; success/partial/failed states; explicit retry semantics. *Done when:* killing a provider mid-run produces a clear failed/partial event stream and never auto-reruns.
 - **Session 6 — Product UI.** Question form with examples, live progress, sources side panel, citation chips linked to sources, unsupported-claim styling, Markdown download. *Done when:* the full flow works end-to-end on the deployed URL and looks like a product, not a prototype.
-- **Session 7 — BYOK + safety + polish.** Key settings panel (memory-only keys, privacy note), input limits, rate limiting, sanitized rendering, mobile/keyboard/screen-reader check. *Done when:* visitors can run with shared or personal credentials without exposing or combining them.
+- **Session 7 — BYOK + safety + polish.** Keyless page and API-only BYOK, input limits, rate limiting, sanitized rendering, mobile/keyboard/screen-reader check. *Done when:* the page runs on shared credentials and API clients may use personal keys without exposing or combining them.
 - **Session 8 — Evals + launch polish.** 20-question benchmark run, metrics recorded in README, architecture doc, demo GIF/video, resume bullets. *Done when:* README shows real numbers (citation resolution, claim support, latency, cost) from the benchmark.
 
 ## 16. Definition of done
@@ -279,7 +280,7 @@ Decided (owner-approved, 20 Dec 2026):
 
 1. **Niche:** Technical decision briefs for developers are the product's one job.
 2. **UI + hosting:** Next.js full-stack on Vercel. Streamlit rejected (sleep mode, prototype-grade UI). Separate FastAPI backend rejected (free hosts sleep; paid always-on adds cost and a second deployment).
-3. **Shared demo + BYOK.** Owner accepts shared quota exhaustion. No login or passcode is required. Removing the shared credentials and redeploying restores BYOK-only operation.
+3. **Shared demo + BYOK.** Owner accepts shared quota exhaustion. No login or passcode is required. Removing the shared credentials and redeploying disables UI generation while API-only BYOK remains available.
 4. **Scraper:** Arbitrary URL scraping removed for this version (security risk, low value vs. structured search).
 5. **Language/framework:** TypeScript end-to-end; LangChain dropped in favour of direct provider calls with schema-validated output.
 

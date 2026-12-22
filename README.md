@@ -6,18 +6,11 @@ Technical decisions, backed by sources you can check.
 
 Decidra turns a developer’s question into a decision brief with numbered sources and explicit warnings for unsupported claims.
 
-**Session 7 of 8 · Shared demo and personal keys.** Enter a decision question or choose an example, then add any relevant context and options.
-
-When the shared demo is available, leave both fields blank and select **Generate decision brief**. No passcode is required. To use your own quota, open **API keys** and provide both keys.
-
-Gemini is the default. In [Google AI Studio](https://aistudio.google.com/apikey), create an API key for a free-tier project and enter it in the Gemini field. No card is required for the free tier. Check [your project limits](https://aistudio.google.com/rate-limit) before running multiple briefs.
-
-You can also select OpenAI and enter a [funded API key](https://platform.openai.com/). Switching providers clears the model key. For personal runs also add a [Tavily key](https://app.tavily.com/). Keys stay in page memory until cleared or reloaded. Select **Generate decision brief** to run.
-Follow progress, select a citation to inspect its source, and download the brief as Markdown.
+Enter a technical question or choose an example. Add optional context and alternatives, then select **Generate decision brief**. The page uses Gemini and Tavily with no login, passcode, key fields or provider selector. Follow progress, select a citation to inspect its source, and download the brief as Markdown.
 
 ## Privacy & keys
 
-- Decidra keeps visitor keys in page memory until refresh or clearing. For each run the hosted app sends them over HTTPS to its API, which uses each key with its provider. Decidra does not save or log visitor keys.
+- The owner accepts the risk of strangers exhausting the shared free quota for this portfolio demo. If either provider runs out, nobody can generate a brief in the UI until quota resets. There is no visitor-key fallback in the UI. Keep billing and automatic upgrades off on both provider accounts to avoid charges. Personal keys and OpenAI are API-only options.
 - Tavily receives the question and options. Gemini or OpenAI receives the question, context, options and source snippets. [Google may use free-tier inputs and outputs to improve its products](https://aistudio.google.com/docs/terms). Avoid private data. Check Google’s eligibility and regional restrictions before offering the demo.
 - To enable shared runs, the owner sets `GEMINI_API_KEY` and `TAVILY_API_KEY` in Vercel's Production environment and redeploys with the system variable `VERCEL_ENV=production` available. Never use a public prefix or commit values. Only availability reaches the browser. Anyone can exhaust shared quota or incur costs if billing is enabled. Remove either key and redeploy to disable sharing.
 - Each serverless instance allows a burst of five runs per IP and refills one every two minutes. This is best-effort because memory resets on cold starts and is separate across instances. Invalid requests cost no tokens. HTTP 429 includes `Retry-After` in seconds. One page allows ten accepted runs including retries, one at a time. Refresh starts a new page session.
@@ -46,13 +39,14 @@ Use Node.js 22.24 or a compatible newer LTS release and npm.
 ```sh
 git clone https://github.com/Mr-Suraj1/decidra.git decidra
 cd decidra
-npm install
-npm run dev
+npm ci
 ```
 
-Open http://127.0.0.1:3000 and check http://127.0.0.1:3000/api/health for the status, app name and version.
+For local research the git-ignored `.env.local` configuration is `DECIDRA_LOCAL_KEYS=1`, `GEMINI_API_KEY` and `TAVILY_API_KEY` ([AI Studio](https://aistudio.google.com/apikey), [Tavily](https://app.tavily.com/)). Run `npm run dev` after configuration. Open http://127.0.0.1:3000 and check /api/health. The server enables research automatically for same-origin loopback requests. Keep local secrets out of cloud sync and version control. A local production build does not use the development keys.
 
-For optional local reuse, create a git-ignored `.env.local` in the project root. Set `DECIDRA_LOCAL_KEYS=1` and fill in `GEMINI_API_KEY` and `TAVILY_API_KEY` there. Restart `npm run dev` and check **Use Gemini and Tavily keys from the local development server**. The browser sends a flag and the server supplies both keys. This requires same-origin requests on localhost or 127.0.0.1 in development. Keep the development server private. Local files are plaintext and may sync if your folder is cloud-backed. Never upload this file or set these variables on Vercel.
+## Vercel deployment
+
+Import your GitHub fork into Vercel as a Next.js project with the directory containing package.json as root. Use the default build settings. In Settings → Environment Variables add both provider variables above for Production only. Leave the development flag unset and enable system environment variables. Redeploy production, check /api/health and generate an example brief. Preview deployments do not serve shared keys.
 
 ## Stack and scripts
 
@@ -79,5 +73,5 @@ Next.js App Router, React, TypeScript, Tailwind CSS and Zod in one Vercel projec
 - [x] 4. Verify citations and flag unsupported claims
 - [x] 5. Stream research progress and terminal states
 - [x] 6. Build the decision brief interface
-- [x] 7. Add visitor-supplied keys, safety controls and accessibility checks
+- [x] 7. Enable keyless demo, API-only BYOK, safety controls and accessibility checks
 - [ ] 8. Benchmark quality and publish launch documentation

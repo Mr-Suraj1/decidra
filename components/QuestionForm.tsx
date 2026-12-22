@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { limits, ResearchInputSchema, type ResearchInput } from "../lib/research/models";
-import type { Keys } from "./KeySettings";
 import Icon from "./Icon";
 
 const examples = [
@@ -12,15 +11,13 @@ const examples = [
 type Props = {
   demo: boolean;
   limited: boolean;
-  keys: Keys;
-  changeKeys: (keys: Keys) => void;
   run: (input: ResearchInput) => void;
   error?: string;
   retry: boolean;
   running: boolean;
 };
 
-export default function QuestionForm({ demo, limited, keys, run, error, retry, running }: Props) {
+export default function QuestionForm({ demo, limited, run, error, retry, running }: Props) {
   const [question, setQuestion] = useState("");
   const [context, setContext] = useState("");
   const [options, setOptions] = useState("");
@@ -31,8 +28,7 @@ export default function QuestionForm({ demo, limited, keys, run, error, retry, r
     options: options.trim() ? options.split(",") : undefined,
   });
   const invalid = (field: string) => parsed.error?.issues.some(issue => issue.path[0] === field);
-  const shared = demo && keys.provider === "gemini" && !keys.modelKey && !keys.tavily;
-  const ready = !limited && !running && parsed.success && (shared || keys.local || (!!keys.modelKey.trim() && !!keys.tavily.trim()));
+  const ready = demo && !limited && !running && parsed.success;
 
   return (
     <>
@@ -66,10 +62,12 @@ export default function QuestionForm({ demo, limited, keys, run, error, retry, r
         </div>
         {invalid("context") && <p role="alert">Keep context within {limits.context} characters.</p>}
         {invalid("options") && <p role="alert">Enter up to {limits.options} comma-separated options, each 1–{limits.option} characters.</p>}
-      <p className="hint mt-3">Tavily receives your question and options for search. {keys.provider === "gemini" ? "Gemini" : "OpenAI"} receives the question, context, options and source snippets for writing and review. {keys.provider === "gemini" && "Google may use free-tier prompts and responses to improve its products. Avoid private material."}</p>
+        <p className="hint mt-3">Tavily receives your question and options for search. Gemini receives the question,
+          context, options and source snippets for writing and review. Google may use free-tier prompts and
+          responses to improve its products. Avoid private material.</p>
         {error && <p id="outcome" tabIndex={-1} role="alert">{error}</p>}
         <div className="row actions">
-          <span className="hint">{!ready && !limited && (shared || keys.local ? "Question required" : "Service unavailable")}</span>
+          <span className="hint">{!ready && !limited && (demo ? "Question required" : "Service unavailable")}</span>
           <button className="primary" disabled={!ready}>
             {retry ? "Retry" : "Generate decision brief"} <Icon name="arrow" />
           </button>

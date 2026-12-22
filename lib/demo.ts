@@ -5,3 +5,9 @@ export function demoKeys() {
   const tavily = process.env.TAVILY_API_KEY?.trim();
   if (gemini && tavily) return { gemini, tavily };
 }
+
+export function localEnabled() {
+  return process.env.NODE_ENV === "development" && !process.env.VERCEL &&
+    process.env.DECIDRA_LOCAL_KEYS === "1" &&
+    !!process.env.GEMINI_API_KEY?.trim() && !!process.env.TAVILY_API_KEY?.trim();
+}

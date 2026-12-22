@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Keys } from "./KeySettings";
 import QuestionForm from "./QuestionForm";
 import ProgressSteps, { type Progress } from "./ProgressSteps";
 import SourceList from "./SourceList";
@@ -37,10 +36,9 @@ function update(current: Run, event: RunEvent): Run {
 
 const sessionLimit = 10;
 
-export default function Home({ demo = false }: { demo?: boolean }) {
+export default function Home({ demo = false, local = false }: { demo?: boolean; local?: boolean }) {
   const [runs, setRuns] = useState(0);
   const limited = runs >= sessionLimit;
-  const [keys, setKeys] = useState<Keys>({ provider: "gemini", modelKey: "", tavily: "" });
   const [run, setRun] = useState<Run>();
   const [error, setError] = useState("");
   const [active, setActive] = useState("");
@@ -84,11 +82,8 @@ export default function Home({ demo = false }: { demo?: boolean }) {
         signal: controller.signal,
         headers: {
           "Content-Type": "application/json",
-          "x-model-provider": keys.provider,
-          ...(keys.local ? { "x-use-local-keys": "1" } : !keys.modelKey && !keys.tavily ? {} : {
-            [`x-${keys.provider}-key`]: keys.modelKey.trim(),
-            "x-tavily-key": keys.tavily.trim(),
-          }),
+          "x-model-provider": "gemini",
+          ...(local ? { "x-use-local-keys": "1" } : {}),
         },
         body: JSON.stringify(input),
       });
@@ -100,7 +95,7 @@ export default function Home({ demo = false }: { demo?: boolean }) {
         setError(response.status === 429 ? `Run limit reached. Try again in ${wait || 120} seconds.`
           : issue?.errorCode === "invalid_api_key" ? "Check your key lengths (maximum 512 characters)."
           : response.status === 413 ? "Request too large. Shorten your context or options."
-          : issue?.errorCode === "missing_api_key" && keys.local ? "Check both keys in .env.local and restart the local server."
+          : issue?.errorCode === "missing_api_key" && local ? "Check both keys in .env.local and restart the local server."
           : issue?.errorCode === "missing_api_key" ? "Service unavailable. Please try again later."
           : response.status === 400 ? "Check your question, context and options."
           : "Could not start research. Please try again.");
@@ -160,7 +155,7 @@ export default function Home({ demo = false }: { demo?: boolean }) {
             {running ? <button onClick={() => interrupt("Run cancelled.")}>Cancel</button>
               : <button onClick={reset}><Icon name="plus" /> New decision</button>}
           </div>
-          <ProgressSteps provider={keys.provider} progress={run.progress} result={run.result} interrupted={run.interrupted} />
+          <ProgressSteps provider="gemini" progress={run.progress} result={run.result} interrupted={run.interrupted} />
           {run.result?.status === "partial" && (
             <button disabled={limited} className="textButton" onClick={() => {
               if (lastInput.current) void start(lastInput.current);
@@ -170,7 +165,7 @@ export default function Home({ demo = false }: { demo?: boolean }) {
         <div className={run ? "results" : "entry"}>
           <div className="min-w-0">
             <div hidden={!!run && !retry}>
-              <QuestionForm demo={demo} limited={limited} key={formId} keys={keys} changeKeys={setKeys} run={start}
+              <QuestionForm demo={demo || local} limited={limited} key={formId} run={start}
                 retry={retry} running={!!running} error={error} />
             </div>
             {run?.output && <BriefView {...run.output} cite={cite} />}

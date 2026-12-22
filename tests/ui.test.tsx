@@ -40,13 +40,13 @@ test("split UTF-8, incomplete lines, invalid events and terminal without a newli
   expect(events).toEqual([early, success]);
 });
 
-function setup(demo = true) {
+function setup(demo = true, local = false) {
   let stream!: ReadableStreamDefaultController<Uint8Array>;
   const fetchFn = vi.fn<typeof fetch>(async () => new Response(new ReadableStream({
     start(controller) { stream = controller; },
   })));
   vi.stubGlobal("fetch", fetchFn);
-  render(<Home demo={demo} />);
+  render(<Home demo={demo} local={local} />);
   const generate = screen.getByRole("button", { name: "Generate decision brief" }) as HTMLButtonElement;
   const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
   function fill() {
@@ -71,7 +71,7 @@ test("examples work without API-key fields", () => {
   change("Decision question", "  ");
   expect(generate.disabled).toBe(true);
   });
-  test("progress, early sources, cited brief, warning, latency and memory-only keys", async () => {
+  test("progress, early sources, cited brief, warning, latency and keyless request", async () => {
   const { generate, fill, emit, fetchFn } = setup();
   fill();
   fireEvent.click(generate);
@@ -149,7 +149,7 @@ test("unavailable server keys prevent a run", () => {
   expect(screen.getByText("Service unavailable")).toBeTruthy();
   expect(fetchFn).not.toHaveBeenCalled();
   });
-  test("panel visibility, privacy, status, limits and clearing", () => {
+  test("keyless form privacy and input limits", () => {
   const { change } = setup();
   expect(screen.queryByLabelText(/API key/i)).toBeNull();
   expect(screen.queryByText(/API keys/i)).toBeNull();
@@ -161,7 +161,7 @@ test("unavailable server keys prevent a run", () => {
   expect(screen.getByText(`2/${limits.options} options · ${limits.option} characters each`)).toBeTruthy();
 });
 
-test("shared demo sends no keys, blocks partial pairs and resets the session on reload", async () => {
+test("shared demo sends no keys, resets the session on reload", async () => {
   const { change, generate, emit, fetchFn } = setup(true);
   change("Decision question", "Upgrade?");
   expect(generate.disabled).toBe(false);
@@ -201,4 +201,13 @@ test("a rejected run shows safe retry timing and never echoes provider details",
   expect(alert.textContent).toContain("42 seconds");
   expect(alert.textContent).not.toContain("fixture");
   expect(document.activeElement).toBe(alert);
+});
+
+test("localhost can submit with just a server selection flag", () => {
+  const { fill, generate, fetchFn } = setup(false, true);
+  fill();
+  fireEvent.click(generate);
+  expect(fetchFn.mock.calls[0][1]?.headers).toEqual({
+    "Content-Type": "application/json", "x-model-provider": "gemini", "x-use-local-keys": "1",
+  });
 });
