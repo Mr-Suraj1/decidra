@@ -1,4 +1,3 @@
-import Download from "./Download";
 import type { DecisionBrief, Finding } from "../lib/research/models";
 import FlaggedClaims from "./UnsupportedClaims";
 import Icon from "./Icon";
@@ -26,8 +25,8 @@ function Summary({ brief, cite }: {
   );
 }
 
-export default function BriefView({ brief, markdown, cite, reviewed }: {
-  brief: DecisionBrief; markdown: string; cite: (id: string) => void;
+export default function BriefView({ brief, cite, reviewed }: {
+  brief: DecisionBrief; cite: (id: string) => void;
   reviewed: boolean;
 }) {
   return (
@@ -38,7 +37,6 @@ export default function BriefView({ brief, markdown, cite, reviewed }: {
       <h3>Suggested next steps</h3>
       <ol>{brief.nextSteps.map((text, i) => <li key={i}>{text}</li>)}</ol>
       <FlaggedClaims brief={brief} reviewed={reviewed} />
-      <Download brief={brief} markdown={markdown} reviewed={reviewed} />
     </article>
   );
 }

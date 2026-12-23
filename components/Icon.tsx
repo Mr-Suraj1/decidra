@@ -1,4 +1,9 @@
 const paths = {
+  menu: "M3 5h18v14H3zM9 5v14",
+  close: "M6 6l12 12M6 18 18 6",
+  trash: "M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7",
+  copy: "M9 9h12v12H9zM15 6V3H3v12h3",
+  share: "M12 15V3m-5 5 5-5 5 5M4 12v9h16v-9",
   up: "M12 20V4m-7 7 7-7 7 7",
   pause: "M8 5v14M16 5v14",
   play: "M6 4v16l13-8z",

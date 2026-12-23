@@ -1,5 +1,6 @@
 import { useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { limits, ResearchInputSchema, type ResearchInput, type DecisionBrief } from "../lib/research/models";
+import { localReply } from "./intent";
 import Icon from "./Icon";
 
 const examples = [
@@ -16,32 +17,40 @@ export function Privacy({ footer }: { footer?: React.ReactNode }) {
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>Privacy</button>
       </nav>}
       <div className="hint privacy">
-        <p>Your question is sent to search and AI providers to build the brief. Don&apos;t share private code or secrets.{" "}
+        <p>Your question is sent to search and AI providers to build the brief. Don&apos;t share private code or secrets.{" "}{!footer && "History stays in this browser. "}
           <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>Privacy</button>
         </p>
         {open && <p className="disclosure">Tavily receives your question and options. Gemini receives these, your context and source snippets.
-        Google may use free-tier prompts and responses to improve its products. Avoid private material.</p>}
+        {!footer && "For follow-ups, context includes the last decision question and a summary of its recommendation. "}Google may use free-tier prompts and responses to improve its products. Avoid private material.</p>}
       </div>
     </>
   );
 }
 
+export function Examples({ fill }: { fill: (text: string) => void }) {
+  return (
+    <div className="examples" role="group" aria-label="Example questions">
+      <span>Try:</span>
+      {examples.map(([icon, label, text]) => (
+        <button type="button" key={text} title={text} onClick={() => fill(text)}><Icon name={icon} />{label}</button>
+      ))}
+    </div>
+  );
+}
+
 type Props = {
-  initial?: ResearchInput;
   followUp?: React.Ref<(text: string) => void>;
   demo: boolean;
   limited: boolean;
   run: (input: ResearchInput) => void;
-  error?: string;
-  retry: boolean;
   locked: boolean;
 };
 
-export default function QuestionForm({ initial, followUp, demo, limited, run, error, retry, locked }: Props) {
-  const [question, setQuestion] = useState(initial?.question ?? "");
-  const [context, setContext] = useState(initial?.context ?? "");
-  const [options, setOptions] = useState(initial?.options?.join(", ") ?? "");
-  const [expanded, setExpanded] = useState(!!(initial?.options || initial?.context));
+export default function QuestionForm({ followUp, demo, limited, run, locked }: Props) {
+  const [question, setQuestion] = useState("");
+  const [context, setContext] = useState("");
+  const [options, setOptions] = useState("");
+  const [expanded, setExpanded] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const input = field.current!;
@@ -49,11 +58,10 @@ export default function QuestionForm({ initial, followUp, demo, limited, run, er
       input.style.height = "auto";
       input.style.height = `${input.scrollHeight}px`;
     }
-    if (locked) return;
     fit();
     window.addEventListener("resize", fit);
     return () => window.removeEventListener("resize", fit);
-  }, [question, locked]);
+  }, [question]);
 
   const id = followUp ? "follow-up" : "question";
   useImperativeHandle(followUp, () => (text: string) => {
@@ -73,7 +81,7 @@ export default function QuestionForm({ initial, followUp, demo, limited, run, er
     options: options.trim() ? options.split(",") : undefined,
   });
   const invalid = (field: string) => parsed.error?.issues.some(issue => issue.path[0] === field);
-  const ready = demo && !limited && !locked && parsed.success;
+  const ready = !locked && (demo && !limited || !!localReply(question)) && parsed.success;
 
   return (
     <>
@@ -81,7 +89,7 @@ export default function QuestionForm({ initial, followUp, demo, limited, run, er
         event.preventDefault();
         if (ready) run(parsed.data);
       }}>
-        <fieldset disabled={locked}>
+        <fieldset>
           <label className="sr-only" htmlFor={id}>{followUp ? "Follow-up question" : "Decision question"}</label>
           <div className="questionBar">
             <textarea ref={field} id={id} className="questionInput" maxLength={limits.question} rows={1}
@@ -93,11 +101,8 @@ export default function QuestionForm({ initial, followUp, demo, limited, run, er
               }}
               required value={question} placeholder={followUp ? "Ask a follow-up question..." : "Ask a technical decision question..."}
               onChange={event => setQuestion(event.target.value)} />
-            <span className="sendWrap" title={retry ? "Retry" : "Generate brief"}>
-              <button className={retry ? "primary retry" : "primary send"} disabled={!ready}
-                aria-label={retry ? "Retry" : "Generate brief"}>
-                {retry ? "Retry" : <Icon name="up" />}
-              </button>
+            <span className="sendWrap" title="Generate brief">
+              <button className="primary send" disabled={!ready} aria-label="Generate brief"><Icon name="up" /></button>
             </span>
           </div>
           {question && invalid("question") && <p role="alert">Enter a question of 1–{limits.question} characters.</p>}
@@ -123,19 +128,11 @@ export default function QuestionForm({ initial, followUp, demo, limited, run, er
           {invalid("context") && <p role="alert">Keep context within {limits.context} characters.</p>}
           {invalid("options") && <p role="alert">Enter up to {limits.options} comma-separated options, each 1–{limits.option} characters.</p>}
 
-          {error && <p id="outcome" tabIndex={-1} role="alert">{error}</p>}
           {!demo && !limited && <span className="hint">Service unavailable</span>}
-          {!followUp && !retry && !locked && (
-            <div className="examples" role="group" aria-label="Example questions">
-              <span>Try:</span>
-              {examples.map(([icon, label, text]) => (
-                <button type="button" key={text} title={text} onClick={() => fill(text)}><Icon name={icon} />{label}</button>
-              ))}
-            </div>
-          )}
+          {!followUp && <Examples fill={fill} />}
         </fieldset>
       </form>
-      {!followUp && <Privacy />}
+      <Privacy />
     </>
   );
 }

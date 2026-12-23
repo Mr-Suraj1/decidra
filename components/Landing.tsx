@@ -31,6 +31,7 @@ export default function Landing({ pixel }: { pixel: string }) {
         <div className="intro">
           <p className="eyebrow">Decision briefs for engineers</p>
           <h1>Make the call. Check the evidence.</h1>
+          <p className="heroDescription">Ask a migration, library, or architecture question. Decidra searches current sources, builds a recommendation with citations, and flags the claims it cannot verify.</p>
           <div className="heroActions">
             <Link className="primary" href="/app" prefetch={false}>Start a decision <Icon name="arrow" /></Link>
             <a className="quietAction" href="#how-it-works">See how it works <Icon name="down" /></a>

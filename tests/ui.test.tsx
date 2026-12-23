@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
+import { append, empty, historyKey, persist, restore, withContext } from "../components/chat";
+import { localReply } from "../components/intent";
 import SourceList from "../components/SourceList";
 import { limits } from "../lib/research/models";
 import { afterEach, expect, test, vi } from "vitest";
@@ -52,6 +54,8 @@ function landing() {
 }
 
 function setup(demo = true, local = false) {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
   let stream!: ReadableStreamDefaultController<Uint8Array>;
   const fetchFn = vi.fn<typeof fetch>(async () => new Response(new ReadableStream({
     start(controller) { stream = controller; },
@@ -83,43 +87,32 @@ test("examples work without API-key fields", () => {
   change("Decision question", "  ");
   expect(generate.disabled).toBe(true);
   });
-  test("progress, early sources, cited brief, warning, latency and keyless request", async () => {
-  const { generate, fill, emit, fetchFn } = setup();
+test("single status follows streamed stages, then resolves to the brief with actions", async () => {
+  const { generate, fill, emit } = setup();
   fill();
   fireEvent.click(generate);
-  await emit({ type: "run_started" }, { type: "stage_started", stage: "search" });
-  expect(generate.disabled).toBe(true);
-  expect(screen.getByText("running")).toBeTruthy();
+  await emit({ type: "stage_started", stage: "search" });
+  expect(screen.getByText("Searching the web…")).toBeTruthy();
   await emit(early, { type: "stage_completed", stage: "search", durationMs: 400 });
-  expect(screen.getByText(/completed · 0.40s/)).toBeTruthy();
-  const source = screen.getByRole("link", { name: /Guide/ });
-  expect(screen.queryByText("Test first")).toBeNull();
+  expect(screen.getByText("Reading sources…")).toBeTruthy();
+  fireEvent.click(screen.getByText("Sources · 1"));
+  const link = screen.getByRole("link", { name: /Guide/ });
+  expect(link.getAttribute("rel")).toContain("noopener");
+  expect(link.getAttribute("target")).toBe("_blank");
+  fireEvent.click(screen.getByLabelText("Close Sources"));
+  await emit({ type: "stage_started", stage: "synthesis" }, { type: "stage_completed", stage: "synthesis", durationMs: 400 });
+  expect(screen.getByText("Drafting the brief…")).toBeTruthy();
+  expect(screen.queryByText("Almost done…")).toBeNull();
+  await emit({ type: "stage_started", stage: "verification" });
+  expect(screen.getByText("Almost done…")).toBeTruthy();
   await emit(output, success);
-  const status = screen.getByRole("status");
-  expect(status.textContent).toBe("Brief ready · 1.25s");
-  expect(status.textContent).not.toMatch(/gemini|openai|tier|\$/i);
-  expect(Array.from(document.querySelectorAll(".brief h3"), el => el.textContent?.split(" confidence")[0]))
-    .toEqual([expect.stringMatching(/^Recommendation/), "Key reasons", "Risks and trade-offs", "What would change this", "Suggested next steps", "Flagged claims"]);
-  expect(screen.getByText("2 claims checked · 1 flagged")).toBeTruthy();
-  expect(screen.getByText("Speed — unsupported").closest(".warning")).toBeTruthy();
-  source.scrollIntoView = vi.fn();
-  fireEvent.click(screen.getByRole("button", { name: "[S1]" }));
-  expect(source.getAttribute("aria-current")).toBe("true");
-  expect(document.activeElement).toBe(source);
-  expect(source.scrollIntoView).toHaveBeenCalled();
-  const [url, request] = fetchFn.mock.calls[0];
-  expect(url).toBe("/api/research");
-  expect(JSON.parse(String(request?.body))).toEqual({ question: brief.question });
-  expect(request?.headers).toMatchObject({ "x-model-provider": "gemini" });
-  expect(request?.headers).not.toHaveProperty("x-gemini-key");
-  expect(request?.headers).not.toHaveProperty("x-tavily-key");
-  expect(localStorage.length + sessionStorage.length).toBe(0);
-  expect(document.cookie).toBe("");
-  expect(location.href).not.toContain("fixture");
-  vi.stubGlobal("scrollTo", vi.fn());
-  fireEvent.click(screen.getByText("New decision"));
-  expect(screen.queryByLabelText(/API key/i)).toBeNull();
-  expect((screen.getByLabelText("Decision question") as HTMLTextAreaElement).value).toBe("");
+  expect(screen.getByText("Brief ready · 1.25s")).toBeTruthy();
+  expect(document.querySelector(".phase, .steps")).toBeNull();
+  expect(screen.queryByText(/0.40s/)).toBeNull();
+  expect(Array.from(document.querySelectorAll(".brief h3"), h => h.textContent?.split("medium")[0].trim()))
+    .toEqual(["Recommendation", "Key reasons", "Risks and trade-offs", "What would change this", "Suggested next steps", "Flagged claims"]);
+  expect(readFileSync("app/globals.css", "utf8")).toContain(".brief .recommendation { background: none");
+  expect(screen.getByText("Speed — unsupported")).toBeTruthy();
 });
 
 test("partial retains brief and explains missing review", async () => {
@@ -143,7 +136,7 @@ test("failure preserves sources and retries only on click", async () => {
   await emit(early, { type: "run_failed", status: "failed", stage: "synthesis",
     errorCode: "provider_timeout", message: "Timeout", latencySeconds: 3 });
   expect(screen.getByText(/Synthesis failed/)).toBeTruthy();
-  expect(screen.getByText("Guide café")).toBeTruthy();
+  expect(screen.getByText("Sources · 1")).toBeTruthy();
   expect(fetchFn).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByText("Retry"));
   expect(fetchFn).toHaveBeenCalledTimes(2);
@@ -158,7 +151,8 @@ test.each([400, 413])("HTTP %i restores editable form with inline error", async 
   fill();
   fireEvent.click(generate);
   expect(await screen.findByRole("alert")).toBeTruthy();
-  expect(generate.disabled).toBe(false);
+  expect(screen.getByText("Retry")).toBeTruthy();
+  expect(screen.getByLabelText("Follow-up question").matches(":disabled")).toBe(false);
 });
 
 test("unavailable server keys prevent a run", () => {
@@ -192,15 +186,15 @@ test("shared demo sends no keys, resets the session on reload", async () => {
   change("Decision question", "Upgrade?");
   expect(generate.disabled).toBe(false);
     for (let i = 0; i < 10; i++) {
-    fireEvent.click(generate);
+    fireEvent.click(i ? screen.getAllByText("Retry").at(-1)! : generate);
     await emit({ type: "run_failed", stage: "search", status: "failed", errorCode: "provider_timeout",
       message: "Timeout", latencySeconds: 1 });
-    expect(document.activeElement?.id).toBe("outcome");
+
   }
   expect(fetchFn.mock.calls[0][1]?.headers).toEqual({
     "Content-Type": "application/json", "x-model-provider": "gemini",
   });
-  expect(generate.disabled).toBe(true);
+  expect(screen.getAllByText("Retry").every(el => el.matches(":disabled"))).toBe(true);
   expect(screen.getByText(/Demo session limit reached/)).toBeTruthy();
   cleanup();
   setup(true);
@@ -226,7 +220,7 @@ test("a rejected run shows safe retry timing and never echoes provider details",
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toContain("42 seconds");
   expect(alert.textContent).not.toContain("fixture");
-  expect(document.activeElement).toBe(alert);
+  expect(screen.getByText("Retry")).toBeTruthy();
 });
 
 test("localhost can submit with just a server selection flag", () => {
@@ -257,14 +251,17 @@ test("S10 stays in a single-line badge and its citation highlights the source", 
   fireEvent.click(generate);
   await emit({ ...output, brief: { ...brief, sources: [tenth],
     reasons: [{ ...brief.reasons[0], sourceIds: ["S10"] }] } }, success);
+  const chip = screen.getByRole("button", { name: "[S10]" });
+  chip.focus();
+  fireEvent.click(chip);
   const badge = screen.getByText("S10");
   expect(getComputedStyle(badge).whiteSpace).toBe("nowrap");
   const link = screen.getByRole("link", { name: /Guide/ });
-  link.scrollIntoView = vi.fn();
-  fireEvent.click(screen.getByRole("button", { name: "[S10]" }));
   expect(document.activeElement).toBe(link);
   expect(link.getAttribute("aria-current")).toBe("true");
-  expect(link.scrollIntoView).toHaveBeenCalledOnce();
+  fireEvent(screen.getByRole("dialog"), new Event("cancel"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(chip);
 });
 
 test("app page presents the decision form without credentials or selectors", () => {
@@ -274,25 +271,6 @@ test("app page presents the decision form without credentials or selectors", () 
   expect(screen.getByRole("textbox", { name: "Decision question" })).toBeTruthy();
   expect(screen.queryByRole("combobox")).toBeNull();
   expect(document.querySelector('input[type="password"]')).toBeNull();
-});
-
-test("timeline shows only streamed durations and real workflow stages", async () => {
-  const { generate, fill, emit } = setup();
-  fill();
-  fireEvent.click(generate);
-  const steps = screen.getByRole("list", { name: "Research progress" });
-  expect(Array.from(steps.querySelectorAll("strong"), e => e.textContent))
-    .toEqual([]);
-  expect(steps.querySelectorAll(".running").length).toBe(0);
-  await emit({ type: "stage_started", stage: "search" },
-    { type: "stage_completed", stage: "search", durationMs: 1270 },
-    early, { type: "stage_started", stage: "synthesis" });
-  expect(steps.querySelector(".completed")?.textContent).toContain("1.27s");
-  expect(steps.querySelector(".running strong")?.textContent).toBe("Drafting the brief");
-  expect(steps.textContent).toContain("Found 1 source");
-  expect(steps.textContent).not.toContain("Verifying claims");
-  await emit({ type: "stage_started", stage: "verification" });
-  expect(steps.textContent).toContain("Verifying claims");
 });
 
 test.each(["changeConditions", "nextSteps"])("follow-up from %s prefills a fresh question without submitting", async field => {
@@ -357,15 +335,7 @@ test("Markdown download preserves streamed bytes", async () => {
   const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   const menu = screen.getByRole("button", { name: "Download" });
   fireEvent.click(menu);
-  expect(screen.getByText("PDF")).toBeTruthy();
-  expect(screen.getByText("Word document (.docx)")).toBeTruthy();
-  fireEvent.keyDown(menu, { key: "Escape" });
-  expect(screen.queryByText("Markdown")).toBeNull();
-  fireEvent.click(menu);
-  fireEvent.pointerDown(document.body);
-  expect(screen.queryByText("Markdown")).toBeNull();
-  fireEvent.click(menu);
-  fireEvent.click(screen.getByText("Markdown"));
+  expect(screen.queryByText(/PDF|Word document/)).toBeNull();
   expect(click).toHaveBeenCalledOnce();
   const reader = new FileReader();
   const bytes = new Promise(resolve => { reader.onload = () => resolve(reader.result); });
@@ -417,14 +387,15 @@ test("FAQ has three expandable questions without triggering research", () => {
   expect(fetchFn).not.toHaveBeenCalled();
 });
 
-test("local Geist fonts, no hero description, and decorative footer", () => {
+test("local Geist fonts, hero description, and decorative footer", () => {
   const layout = readFileSync("app/layout.tsx", "utf8");
   expect(layout).toContain("next/font/local");
   expect(layout).toContain("Geist-Variable.woff2");
   expect(layout).toContain("GeistMono-Variable.woff2");
   expect(layout).not.toMatch(/https?:|next\/font\/google/);
   landing();
-  expect(document.querySelector(".intro h1 + p")).toBeNull();
+  expect(document.querySelector(".intro h1 + p")?.textContent).toContain("Ask a migration");
+  expect(document.querySelectorAll(".heroActions a")).toHaveLength(2);
   expect(document.querySelector(".footerMark")?.getAttribute("aria-hidden")).toBe("true");
 });
 
@@ -464,17 +435,114 @@ test("reduced motion shows the final q01 frame without autoplay", () => {
   expect(document.querySelector(".demo [data-highlight=true] .sourceId")?.textContent).toBe("S8");
 });
 
-test("submitting a follow-up keeps the workspace and uses the new question", async () => {
-  vi.stubGlobal("scrollTo", vi.fn());
-  const { generate, fill, emit, change, fetchFn } = setup();
-  fill();
-  fireEvent.click(generate);
+function submit(text: string) {
+  const field = screen.getByLabelText(/^(Decision|Follow-up) question$/);
+  fireEvent.change(field, { target: { value: text } });
+  fireEvent.keyDown(field, { key: "Enter" });
+}
+
+test.each(["hey", "hi!", "thanks", "test", "who are you", "explain git", "git ke bare smjhao",
+  "heyyy", "Docker kya hai", "how does Kubernetes work", "what is Docker", "batao", "good job", "how does this work"])
+("local reply to %s never starts research or enters history", text => {
+  const { fetchFn } = setup();
+  submit(text);
+  expect(document.querySelector(".questionBubble")?.textContent).toBe(text);
+  expect(screen.getByRole("status").textContent).toContain("decision");
+  fireEvent.click(screen.getByText("LangChain vs LangGraph?"));
+  expect((screen.getByLabelText("Follow-up question") as HTMLTextAreaElement).value).toContain("LangChain");
+  expect(fetchFn).not.toHaveBeenCalled();
+  expect(localStorage.getItem(historyKey)).toBeNull();
+});
+
+test.each(["Redis vs Memcached?", "Should we migrate to Next.js 15?", "Docker?", "Postgres", "explain Git vs GitHub"])
+("technical decision %s passes", text => {
+  const { fetchFn } = setup();
+  submit(text);
+  expect(fetchFn).toHaveBeenCalledOnce();
+});
+
+test("follow-ups keep ordered turns and independent actions, with bounded context", async () => {
+  const { emit, fetchFn, change } = setup();
+  const writeText = vi.fn();
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  submit("Upgrade?");
   await emit(output, success);
-  change("Follow-up question", "What about scaling?");
-  fireEvent.click(document.querySelector(".nextComposer .send")!);
-  expect(fetchFn).toHaveBeenCalledTimes(2);
-  expect(JSON.parse(String(fetchFn.mock.calls[1][1]?.body)).question).toBe("What about scaling?");
-  expect((screen.getByLabelText("Decision question") as HTMLTextAreaElement).value).toBe("What about scaling?");
-  expect(screen.queryByText("Example decision brief")).toBeNull();
-  expect(screen.getByText("Cancel")).toBeTruthy();
+  submit("hello!");
+  expect(fetchFn).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByText("Add context"));
+  change("Context", "Small team");
+  submit("What about scaling?");
+  expect(JSON.parse(String(fetchFn.mock.calls[1][1]?.body))).toEqual({
+    question: "What about scaling?", context: "Small team\n\nPrevious question: Upgrade?\nRecommendation: Test first",
+  });
+  await emit({ ...output, markdown: "# Second" }, success);
+  expect(Array.from(document.querySelectorAll(".questionBubble"), el => el.textContent)).toEqual(["Upgrade?", "hello!", "What about scaling?"]);
+  expect(screen.getAllByText("Decision brief")).toHaveLength(2);
+  for (const button of screen.getAllByLabelText("Copy")) await act(async () => { fireEvent.click(button); });
+  expect(writeText.mock.calls).toEqual([[output.markdown], ["# Second"]]);
+  await act(async () => { fireEvent.click(screen.getAllByLabelText("Share")[1]); });
+  expect(writeText).toHaveBeenCalledTimes(3);
+  const share = vi.fn();
+  vi.stubGlobal("navigator", { share });
+  await act(async () => { fireEvent.click(screen.getAllByLabelText("Share")[0]); });
+  expect(share).toHaveBeenCalledWith({ title: brief.question, text: output.markdown });
+  expect(withContext({ question: "Upgrade?", context: "x".repeat(1999) },
+    [{ input: { question: "Git?" }, output, seconds: 1 }]).context?.length).toBe(limits.context);
+  fireEvent.click(screen.getByText("New decision"));
+  expect(document.querySelector(".turn")).toBeNull();
+  fireEvent.click(screen.getByTitle("Upgrade?"));
+  expect(document.querySelectorAll(".turn")).toHaveLength(3);
+  cleanup();
+  setup();
+  expect(screen.getAllByText("Decision brief")).toHaveLength(2);
+  expect(screen.getAllByLabelText("Copy")).toHaveLength(2);
+  fireEvent.click(screen.getAllByText("Sources · 1")[0]);
+  expect(screen.getByRole("dialog")).toBeTruthy();
+});
+
+test("history confirmation only for current chat or clear-all", async () => {
+  const confirm = vi.fn(() => true);
+  vi.stubGlobal("confirm", confirm);
+  const { emit } = setup();
+  for (const q of ["Git?", "Docker?"]) {
+    fireEvent.click(screen.getByText("New decision"));
+    submit(q);
+    await emit(output, success);
+  }
+  fireEvent.click(screen.getByLabelText("Delete Git?"));
+  expect(confirm).not.toHaveBeenCalled();
+  confirm.mockReturnValueOnce(false);
+  fireEvent.click(screen.getByLabelText("Delete Docker?"));
+  expect(screen.getByTitle("Docker?")).toBeTruthy();
+  fireEvent.click(screen.getByText("Clear all history"));
+  expect(confirm).toHaveBeenCalledTimes(2);
+  expect(localStorage.getItem(historyKey)).toBeNull();
+});
+
+test("corrupt storage resets, quota failure leaves the thread usable", async () => {
+  localStorage.setItem(historyKey, '{"bad":true}');
+  setup();
+  expect(localStorage.getItem(historyKey)).toBeNull();
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error(); });
+  submit("Redis?");
+  expect(await screen.findByText(/Browser storage unavailable/)).toBeTruthy();
+  fireEvent.click(screen.getByText("Cancel"));
+  expect(screen.getByText("Run cancelled.")).toBeTruthy();
+});
+
+test("refresh converts incomplete requests to retryable interruptions", () => {
+  persist({ active: "a", chats: [{ id: "a", updated: 1, turns: [{ input: { question: "Docker?" }, phase: "Searching" }] }] });
+  expect(restore().chats[0].turns[0].error).toContain("interrupted");
+  expect(localReply("explain why we should adopt Docker")).toBeUndefined();
+});
+test("30 most recent research chats survive extra greeting-only turns", () => {
+  let data = empty;
+  for (let i = 0; i <= 30; i++) data = append(data, undefined, { input: { question: "Git " + i } });
+  const greeting = { input: { question: "hi" }, reply: "Hello" };
+  data = append(data, undefined, greeting);
+  persist(append(data, data.chats[0], greeting));
+  const saved = restore();
+  expect(saved.chats).toHaveLength(30);
+  expect(saved.chats[0].turns[0].input.question).toBe("Git 30");
+  expect(saved.chats.at(-1)?.turns[0].input.question).toBe("Git 1");
 });

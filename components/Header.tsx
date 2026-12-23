@@ -23,10 +23,11 @@ export function GitHub() {
   return <a className="github" href={repository} target="_blank" rel="noopener noreferrer">GitHub <Icon name="link" /></a>;
 }
 
-export default function Header({ app, reset }: { app?: boolean; reset?: () => void }) {
+export default function Header({ app, toggleHistory }: { app?: boolean; toggleHistory?: () => void }) {
   return (
     <header>
       <div className="containerInner navigation">
+        {app && <button className="historyToggle" title="Toggle history" aria-label="Toggle history" onClick={toggleHistory}><Icon name="menu" /></button>}
         <Link className="wordmark" href="/" aria-label="Decidra">
           <span aria-hidden="true">Dec<span className="stem">ı<svg viewBox="0 0 16 12">
             <path d="m1 5 4.5 4.5L14.5 1" stroke="currentColor" fill="none" strokeWidth="3" />
@@ -36,7 +37,6 @@ export default function Header({ app, reset }: { app?: boolean; reset?: () => vo
         <div className="row headerTools">
           <GitHub />
           {!app && <Link className="primary" href="/app" prefetch={false}>Start a decision</Link>}
-          {reset && <button className="quietAction" onClick={reset}><Icon name="plus" />New decision</button>}
           <button type="button" className="themeToggle" onClick={toggleTheme}>
             <span className="toDark"><Icon name="moon" /><span className="sr-only">Dark mode</span></span>
             <span className="toLight"><Icon name="sun" /><span className="sr-only">Light mode</span></span>

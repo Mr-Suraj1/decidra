@@ -1,85 +1,108 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import Header from "./Header";
-import QuestionForm, { Suggestions } from "./QuestionForm";
-import ProgressSteps, { type Progress } from "./ProgressSteps";
-import SourceList from "./SourceList";
-import BriefView from "./BriefView";
+import QuestionForm from "./QuestionForm";
+import Sidebar from "./History";
+import ThreadTurn from "./ThreadTurn";
+import Panel from "./Panel";
 import { readEvents } from "./stream";
-import type { RunEvent } from "../lib/research/events";
-import type { ResearchInput, SourceRecord } from "../lib/research/models";
+import { localReply } from "./intent";
+import { append, advance, empty, interrupted, persist, restore, sidebarKey, withContext, type History, type Turn } from "./chat";
+import type { ResearchInput } from "../lib/research/models";
 
-type Run = {
-  question: string;
-  progress: Progress;
-  sources: SourceRecord[];
-  found?: number;
-  output?: Extract<RunEvent, { type: "brief_ready" }>;
-  result?: Extract<RunEvent, { status: string }>;
-  interrupted?: string;
-};
-
-function update(current: Run, event: RunEvent): Run {
-  switch (event.type) {
-    case "run_started": return current;
-    case "stage_started":
-    case "stage_completed":
-      return { ...current, progress: { ...current.progress,
-        [event.stage]: event.type === "stage_started" ? "running" : event.durationMs } };
-    case "sources_found": return { ...current, sources: event.sources, found: event.sources.length };
-    case "brief_ready": return { ...current, output: event, sources: event.brief.sources };
-    case "run_completed": return { ...current, result: event };
-    case "run_failed":
-      return { ...current, result: event, sources: event.sources ?? current.sources,
-        progress: { ...current.progress, [event.stage]: "failed" } };
+const sessionLimit = 10;
+const subscribe = () => () => {};
+function load() {
+  if (typeof window === "undefined") return { history: empty, collapsed: false, failed: false };
+  try {
+    return { history: restore(), collapsed: localStorage.getItem(sidebarKey) === "true", failed: false };
+  } catch {
+    return { history: empty, collapsed: false, failed: true };
   }
 }
 
-const sessionLimit = 10;
-
 export default function Home({ demo = false, local = false }: { demo?: boolean; local?: boolean }) {
+  // Render the same empty shell on the server and on the first hydration pass.
+  const mounted = useSyncExternalStore(subscribe, () => true, () => false);
+  const [initial] = useState(load);
+  const [data, setData] = useState<History>(initial.history);
+  const [failed, setFailed] = useState(initial.failed);
+  const [hidden, setHidden] = useState(initial.collapsed);
+  const [drawer, setDrawer] = useState(false);
   const [runs, setRuns] = useState(0);
   const limited = runs >= sessionLimit;
-  const [run, setRun] = useState<Run>();
-  const [error, setError] = useState("");
-  const [active, setActive] = useState("");
-  const [form, setForm] = useState<{ id: number; input?: ResearchInput }>({ id: 0 });
+  const history = mounted ? data : empty;
+  const active = history.chats.find(chat => chat.id === history.active);
+  const turns = active?.turns ?? [];
+  const last = turns.at(-1);
+  const running = !!last && !last.reply && !last.error && last.seconds === undefined;
+  const pending = useRef<AbortController | null>(null);
   const followUp = useRef<(text: string) => void>(null);
   const conversation = useRef<HTMLDivElement>(null);
-  const pending = useRef<AbortController | null>(null);
-  const lastInput = useRef<ResearchInput | null>(null);
-  const running = run && !run.result && !run.interrupted;
-  const retry = run?.result?.status === "failed" || !!run?.interrupted;
+  const nearBottom = useRef(true);
 
-  const terminal = !!(run?.result || run?.interrupted);
-  useEffect(() => {
-    if (terminal || error) document.getElementById("outcome")?.focus();
-  }, [terminal, error]);
   useEffect(() => () => pending.current?.abort(), []);
+  useEffect(() => {
+    if (data === initial.history) return;
+    try { persist(data); }
+    catch { queueMicrotask(() => setFailed(true)); }
+  }, [data, initial]);
 
-  function interrupt(message: string) {
-    pending.current?.abort();
-    pending.current = null;
-    setRun(current => {
-      if (!current) return current;
-      const progress = { ...current.progress };
-      for (const stage of ["search", "synthesis", "verification"] as const) {
-        if (progress[stage] === "running") progress[stage] = "failed";
-      }
-      return { ...current, interrupted: message, progress };
-    });
+  useLayoutEffect(() => {
+    const el = conversation.current;
+    if (!el) return;
+    nearBottom.current = true;
+    el.lastElementChild?.scrollIntoView?.({ block: "start",
+      behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  }, [active?.id, turns.length]);
+  useLayoutEffect(() => {
+    const el = conversation.current;
+    if (el && nearBottom.current && running && last?.phase) el.scrollTop = el.scrollHeight;
+  }, [last?.phase, running]);
+
+  function toggleHistory() {
+    if (window.matchMedia?.("(max-width: 760px)").matches) return setDrawer(true);
+    setHidden(!hidden);
+    try { localStorage.setItem(sidebarKey, String(!hidden)); }
+    catch { setFailed(true); }
   }
 
-  async function start(input: ResearchInput) {
-    if (pending.current || limited) return;
+  function updateLast(transform: (turn: Turn) => Turn) {
+    setData(current => ({ ...current, chats: current.chats.map(chat =>
+      chat.id !== current.active ? chat : { ...chat, turns: [...chat.turns.slice(0, -1), transform(chat.turns.at(-1)!)] }) }));
+  }
+
+  function interrupt(error: string) {
+    pending.current?.abort();
+    pending.current = null;
+    updateLast(turn => ({ ...interrupted(turn), error }));
+  }
+
+  function open(id: string) {
+    setDrawer(false);
+    if (id === active?.id) return;
+    if (pending.current) interrupt("Run cancelled.");
+    setData(current => ({ active: id, chats: current.chats.filter(c => c.turns.some(t => !t.reply)) }));
+  }
+
+  function remove(id?: string) {
+    if (!id || id === active?.id) {
+      if (!window.confirm(id ? "Delete this conversation?" : "Clear all history in this browser?")) return;
+      open("");
+    }
+    setData(current => id ? { ...current, chats: current.chats.filter(c => c.id !== id) } : { ...empty });
+  }
+
+  async function start(request: ResearchInput, retry = false) {
+    if (pending.current) return;
+    const reply = localReply(request.question);
+    if (!reply && (limited || !(demo || local))) return;
+    const input = reply ? { question: request.question } : retry ? request : withContext(request, turns);
+    setData(append(history, active, { input, reply }));
+    if (reply) return;
     const controller = new AbortController();
     pending.current = controller;
-    lastInput.current = input;
-    if (conversation.current) conversation.current.scrollTop = 0;
-    setRun({ question: input.question, progress: {}, sources: [] });
-    setActive("");
-    setError("");
     try {
       const response = await fetch("/api/research", {
         method: "POST",
@@ -97,20 +120,19 @@ export default function Home({ demo = false, local = false }: { demo?: boolean; 
         const issue = await response.json().catch(() => null);
         if (controller.signal.aborted) return;
         const wait = Number(response.headers.get("retry-after"));
-        setError(response.status === 429 ? `Run limit reached. Try again in ${wait || 120} seconds.`
+        interrupt(response.status === 429 ? `Run limit reached. Try again in ${wait || 120} seconds.`
           : issue?.errorCode === "invalid_api_key" ? "Check your key lengths (maximum 512 characters)."
           : response.status === 413 ? "Request too large. Shorten your context or options."
           : issue?.errorCode === "missing_api_key" && local ? "Check both keys in .env.local and restart the local server."
           : issue?.errorCode === "missing_api_key" ? "Service unavailable. Please try again later."
           : response.status === 400 ? "Check your question, context and options."
           : "Could not start research. Please try again.");
-        setRun(undefined);
         return;
       }
       setRuns(count => count + 1);
       for await (const event of readEvents(response.body)) {
         if (controller.signal.aborted) return;
-        setRun(current => current && update(current, event));
+        updateLast(turn => advance(turn, event));
         if ("status" in event) return;
       }
       if (!controller.signal.aborted) interrupt("The stream ended before the run finished.");
@@ -121,70 +143,35 @@ export default function Home({ demo = false, local = false }: { demo?: boolean; 
     }
   }
 
-  function askNext(input: ResearchInput) {
-    setForm(previous => ({ id: previous.id + 1, input }));
-    void start(input);
-    window.scrollTo({ top: 0, behavior: "instant" });
-  }
-
-  function reset() {
-    pending.current?.abort();
-    pending.current = null;
-    lastInput.current = null;
-    setRun(undefined);
-    setError("");
-    setActive("");
-    setForm(previous => ({ id: previous.id + 1 }));
-    window.scrollTo(0, 0);
-  }
-
-  function cite(id: string) {
-    setActive(id);
-    const source = document.getElementById(id);
-    source?.focus({ preventScroll: true });
-    source?.scrollIntoView({ block: "center" });
-  }
-
+  const sidebar = <Sidebar history={history} open={open} remove={remove} />;
   return (
     <>
-      <Header app reset={run && !running ? reset : undefined} />
-      <main className={run ? "workspace" : "appEmpty"}>
-        <div ref={conversation} className="conversation">
-          {!run && <h1>What decision are you making?</h1>}
-          {limited && !running && <p role="status" className="notice partial">
-            Demo session limit reached ({sessionLimit} runs). Refresh to start a new session.
-          </p>}
-          {run && <div className="questionBubble">{run.question}</div>}
-          <div className="entry" hidden={!!run && !retry}>
-            <QuestionForm demo={demo || local} limited={limited} key={form.id}
-              initial={form.input} run={start} retry={retry} locked={!!run && !retry} error={error} />
+      <Header app toggleHistory={toggleHistory} />
+      <div className="chatShell">
+        {(!mounted || !hidden) && !drawer && sidebar}
+        {drawer && <Panel label="History" close={() => setDrawer(false)}>{sidebar}</Panel>}
+        <main className={last ? "workspace" : "appEmpty"}>
+          <div className="sr-only" role="status" aria-live="polite">{last?.reply}</div>
+          {last && <div ref={conversation} className="conversation" onScroll={e => {
+            const el = e.currentTarget;
+            nearBottom.current = el.scrollHeight - el.clientHeight - el.scrollTop < 80;
+          }}>
+            {turns.map((turn, i) => <ThreadTurn key={active!.id + i} turn={turn}
+              ask={text => followUp.current?.(text)}
+              cancel={running && turn === last ? () => interrupt("Run cancelled.") : undefined}
+              retry={!running && !limited && (demo || local) ? () => start(turn.input, true) : undefined} />)}
+          </div>}
+          <div className="entry">
+            {!last && <h1>What decision are you making?</h1>}
+            {mounted && failed && <p role="alert" className="notice partial">Browser storage unavailable or full. Changes may not be saved.</p>}
+            {limited && !running && <p role="status" className="notice partial">
+              Demo session limit reached ({sessionLimit} runs). Refresh to start a new session.
+            </p>}
+            <QuestionForm key={history.active + turns.length} followUp={last ? followUp : undefined}
+              demo={demo || local} limited={limited} locked={running} run={start} />
           </div>
-          {run && (
-            <div className="results">
-              <div className="document">
-                {running && <button className="cancel quietAction" onClick={() => interrupt("Run cancelled.")}>Cancel</button>}
-                <ProgressSteps progress={run.progress} result={run.result} found={run.found}
-                  interrupted={run.interrupted} hasBrief={!!run.output} />
-                {run.result?.status === "partial" && (
-                  <button disabled={limited} className="textButton" onClick={() => {
-                    if (lastInput.current) void start(lastInput.current);
-                  }}>Retry</button>
-                )}
-                {run.output && <BriefView {...run.output} cite={cite}
-                  reviewed={run.result?.status === "success" ||
-                    (run.result?.status === "partial" && run.result.errorCode === "insufficient_evidence")} />}
-                {run.output && run.result && !limited &&
-                  <Suggestions brief={run.output.brief} onAsk={text => followUp.current?.(text)} />}
-              </div>
-              {!!run.sources.length && <SourceList sources={run.sources} active={active} />}
-            </div>
-          )}
-        </div>
-        {run?.output && run.result && !limited && (
-          <QuestionForm demo={demo || local} limited={limited} retry={false} locked={false}
-            followUp={followUp} run={askNext} />
-        )}
-      </main>
+        </main>
+      </div>
     </>
   );
 }
