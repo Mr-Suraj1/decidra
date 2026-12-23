@@ -145,7 +145,13 @@ export default function Home({ demo = false, local = false }: { demo?: boolean; 
     <>
       <header>
         <div className="row containerInner">
-          <div className="wordmark"><span aria-hidden="true">D</span>Decidra</div>
+          <div className="wordmark">
+            <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true">
+              <rect width="24" height="24" rx="6" fill="#4F46E5" />
+              <path d="M7.5 5H5v14h2.5M16.5 5H19v14h-2.5M8 12l2.8 2.8L16 9.2" fill="none" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            Decidra
+          </div>
           <div className="row headerTools">
             <a href={repository} target="_blank" rel="noopener noreferrer">
               GitHub <Icon name="link" />
@@ -159,9 +165,9 @@ export default function Home({ demo = false, local = false }: { demo?: boolean; 
       </header>
       <main className={run ? "workspace" : ""}>
         {!run && <div className="intro">
-          <p className="eyebrow">For developers making technical decisions</p>
-          <h1>Technical decisions, backed by sources you can check.</h1>
-          <p>Type an architecture or migration question and Decidra searches the web to produce a cited brief with unsupported claims visibly flagged.</p>
+          <p className="eyebrow">Decision briefs for engineers</p>
+          <h1>Make the call. Check the evidence.</h1>
+          <p>Ask a migration, library, or architecture question. Decidra searches current sources and returns a recommendation where every claim links to its evidence, and flags what it can&apos;t verify.</p>
         </div>}
         {limited && !running && <p role="status" className="notice partial">
           Demo session limit reached ({sessionLimit} runs). Refresh to start a new session.
@@ -186,7 +192,10 @@ export default function Home({ demo = false, local = false }: { demo?: boolean; 
           )}
           {(run.output || run.sources.length > 0) && (
             <div className="results">
-              {run.output && <BriefView {...run.output} cite={cite} followUp={running || limited ? undefined : reset} />}
+              {run.output && <BriefView {...run.output} cite={cite}
+                reviewed={run.result?.status === "success" ||
+                  (run.result?.status === "partial" && run.result.errorCode === "insufficient_evidence")}
+                followUp={running || limited ? undefined : reset} />}
               {!!run.sources.length && <SourceList sources={run.sources} active={active} />}
             </div>
           )}

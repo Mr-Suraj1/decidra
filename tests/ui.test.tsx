@@ -88,6 +88,8 @@ test("examples work without API-key fields", () => {
   expect(screen.queryByText("Test first")).toBeNull();
   await emit(output, success);
   expect(screen.getByText(/Brief complete.*1.25s/)).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Flagged claims" })).toBeTruthy();
+  expect(screen.getByText("2 claims checked · 1 flagged")).toBeTruthy();
   expect(screen.getByText("Speed — unsupported").closest(".warning")).toBeTruthy();
   source.scrollIntoView = vi.fn();
   fireEvent.click(screen.getByRole("button", { name: "[S1]" }));
@@ -117,7 +119,8 @@ test("partial retains brief and explains missing review", async () => {
     { ...success, status: "partial", errorCode: "provider_timeout", message: "Reviewer unavailable." });
   expect(screen.getByText(/Reviewer unavailable/).classList.contains("partial")).toBe(true);
   expect(screen.getByText("Test first")).toBeTruthy();
-  expect(screen.getByText("No unsupported claims were flagged")).toBeTruthy();
+  expect(screen.getByText("Review incomplete · 0 flagged")).toBeTruthy();
+  expect(screen.queryByText(/All claims checked/)).toBeNull();
   expect(screen.getByText("Retry")).toBeTruthy();
 });
 
@@ -157,7 +160,14 @@ test("unavailable server keys prevent a run", () => {
   const { change } = setup();
   expect(screen.queryByLabelText(/API key/i)).toBeNull();
   expect(screen.queryByText(/API keys/i)).toBeNull();
-  expect(screen.getAllByText(/Google may use/)).toHaveLength(2);
+  expect(screen.getAllByText(/Your question is sent to search and AI providers/)).toHaveLength(2);
+  expect(screen.queryByText(/Google may use/)).toBeNull();
+  for (const button of screen.getAllByRole("button", { name: "Privacy" })) {
+    fireEvent.click(button);
+    expect(screen.getByText(/Tavily receives.*Gemini receives.*Google may use/)).toBeTruthy();
+    fireEvent.click(button);
+    expect(screen.queryByText(/Google may use/)).toBeNull();
+  }
   expect(screen.getByLabelText("Decision question").getAttribute("maxlength")).toBe(String(limits.question));
   fireEvent.click(screen.getByText(/Add context/));
   expect(screen.getByLabelText("Context").getAttribute("maxlength")).toBe(String(limits.context));
@@ -248,7 +258,7 @@ test("S10 stays in a single-line badge and its citation highlights the source", 
 test("landing page presents the decision form without credentials or selectors", () => {
   setup();
   expect(screen.getByRole("heading", { level: 1 }).textContent)
-    .toBe("Technical decisions, backed by sources you can check.");
+    .toBe("Make the call. Check the evidence.");
   expect(screen.getByRole("textbox", { name: "Decision question" })).toBeTruthy();
   expect(screen.queryByRole("combobox")).toBeNull();
   expect(document.querySelector('input[type="password"]')).toBeNull();
@@ -276,6 +286,7 @@ test.each(["changeConditions", "nextSteps"])("follow-up from %s prefills a fresh
   fill();
   fireEvent.click(generate);
   await emit({ ...output, brief: { ...brief, [field]: ["Measure migration time"] } }, success);
+  expect(screen.getByRole("heading", { name: "Ask next" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Measure migration time" }));
   const input = screen.getByLabelText("Decision question") as HTMLTextAreaElement;
   expect(input.value).toContain("Measure migration time");
@@ -300,7 +311,16 @@ test("saved q01 example links to real sources and gives way to live progress", (
   const source = document.getElementById("S10")!;
   expect(source.getAttribute("href")).toBe("https://www.luckymedia.dev/blog/next-js-15-an-early-look-and-release-date");
   source.scrollIntoView = vi.fn();
-  fireEvent.click(screen.getByRole("button", { name: "[S10]" }));
+  const chip = screen.getByRole("button", { name: "[S10]" });
+  fireEvent.mouseEnter(chip);
+  expect(source.hasAttribute("data-preview")).toBe(true);
+  fireEvent.mouseLeave(chip);
+  expect(source.hasAttribute("data-preview")).toBe(false);
+  fireEvent.focus(chip);
+  expect(source.hasAttribute("data-preview")).toBe(true);
+  expect(source.scrollIntoView).not.toHaveBeenCalled();
+  fireEvent.blur(chip);
+  fireEvent.click(chip);
   expect(source.getAttribute("aria-current")).toBe("true");
   expect(document.activeElement).toBe(source);
   expect(source.scrollIntoView).toHaveBeenCalledOnce();
@@ -313,6 +333,7 @@ test("saved q01 example links to real sources and gives way to live progress", (
   expect(screen.queryByText("Example decision brief")).toBeNull();
   expect(screen.queryByText("How it works")).toBeNull();
   expect(screen.queryByText("20/20")).toBeNull();
+  expect(screen.queryByText("Frequently asked questions")).toBeNull();
 });
 
 test("benchmark labels include the measured denominators and human judgments", () => {
@@ -342,4 +363,46 @@ test("Markdown download preserves streamed bytes", async () => {
   const bytes = new Promise(resolve => { reader.onload = () => resolve(reader.result); });
   reader.readAsArrayBuffer(vi.mocked(URL.createObjectURL).mock.calls[0][0] as Blob);
   expect(Array.from(new Uint8Array(await bytes as ArrayBuffer))).toEqual(Array.from(encode(markdown)));
+});
+
+test("compact indigo question bar contains Generate and only counts entered characters", () => {
+  const { generate, change, fetchFn } = setup();
+  const css = readFileSync("app/globals.css", "utf8");
+  expect(css).toMatch(/--indigo: #4F46E5/i);
+  expect(css).toMatch(/--indigo: #818CF8/i);
+  expect(css).toMatch(/\.primary \{[^}]*background: var\(--indigo\)/);
+  const input = screen.getByLabelText("Decision question") as HTMLTextAreaElement;
+  expect(input.rows).toBe(1);
+  expect(input.closest(".questionBar")?.contains(generate)).toBe(true);
+  expect(screen.queryByText("0/300")).toBeNull();
+  change("Decision question", "Why?");
+  expect(screen.getByText("4/300")).toBeTruthy();
+  expect(screen.getByText("Try:")).toBeTruthy();
+  expect(fetchFn).not.toHaveBeenCalled();
+});
+
+test("example and complete live briefs count their own checked claims", async () => {
+  const { generate, fill, emit } = setup();
+  expect(screen.getByText("3 claims checked · 0 flagged")).toBeTruthy();
+  expect(screen.getByText(/All claims checked against their sources/).closest(".clear")).toBeTruthy();
+  fill();
+  fireEvent.click(generate);
+  await emit({ ...output, brief: { ...brief, unsupportedClaims: [] } }, success);
+  expect(screen.getByText("1 claim checked · 0 flagged")).toBeTruthy();
+  expect(screen.getByText("All claims checked against their sources — nothing flagged.")).toBeTruthy();
+});
+
+test("FAQ has three expandable questions without triggering research", () => {
+  const { fetchFn } = setup();
+  const rows = document.querySelectorAll(".faq summary");
+  expect(Array.from(rows, row => row.textContent)).toEqual([
+    "How is this different from Perplexity or ChatGPT?",
+    "Where do the sources come from?",
+    "Is it free?",
+  ]);
+  for (const row of rows) {
+    fireEvent.click(row);
+    expect(row.closest("details")?.open).toBe(true);
+  }
+  expect(fetchFn).not.toHaveBeenCalled();
 });

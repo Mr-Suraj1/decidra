@@ -1,5 +1,5 @@
 import { limits, type DecisionBrief, type Finding } from "../lib/research/models";
-import UnsupportedClaims from "./UnsupportedClaims";
+import FlaggedClaims from "./UnsupportedClaims";
 import Icon from "./Icon";
 
 function download(markdown: string) {
@@ -11,14 +11,17 @@ function download(markdown: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function Summary({ brief, cite }: {
+export function Summary({ brief, cite, preview }: {
   brief: Pick<DecisionBrief, "recommendation" | "confidence" | "reasons" | "risks">;
   cite: (id: string) => void;
+  preview?: (id: string) => void;
 }) {
   function findings(items: Finding[], icon: "check" | "risk") {
     return <ul className="findings">{items.map(({ text, sourceIds }, index) => (
       <li key={index}><Icon name={icon} /><div>{text} {sourceIds.map(id => (
-        <button className="badge citation" key={id} onClick={() => cite(id)}>[{id}]</button>
+        <button className="badge citation" key={id} onClick={() => cite(id)}
+          onMouseEnter={() => preview?.(id)} onMouseLeave={() => preview?.("")}
+          onFocus={() => preview?.(id)} onBlur={() => preview?.("")}>[{id}]</button>
       ))}</div></li>
     ))}</ul>;
   }
@@ -34,8 +37,9 @@ export function Summary({ brief, cite }: {
   );
 }
 
-export default function BriefView({ brief, markdown, cite, followUp }: {
+export default function BriefView({ brief, markdown, cite, reviewed, followUp }: {
   brief: DecisionBrief; markdown: string; cite: (id: string) => void;
+  reviewed: boolean;
   followUp?: (question: string) => void;
 }) {
   const suggestions = [...new Set([
@@ -50,18 +54,18 @@ export default function BriefView({ brief, markdown, cite, followUp }: {
       <ul>{brief.changeConditions.map((text, i) => <li key={i}>{text}</li>)}</ul>
       <h3>Suggested next steps</h3>
       <ol>{brief.nextSteps.map((text, i) => <li key={i}>{text}</li>)}</ol>
-      <UnsupportedClaims claims={brief.unsupportedClaims} />
+      <FlaggedClaims brief={brief} reviewed={reviewed} />
       <button className="primary" onClick={() => download(markdown)}>
         <Icon name="download" /> Download Markdown
       </button>
       {followUp && suggestions.length > 0 && (
         <section className="followUps">
-          <h3>Explore a follow-up</h3>
+          <h3>Ask next</h3>
           {suggestions.map(text => {
             const question = `${brief.question} How would this affect the decision? ${text}`;
             return <button type="button" key={text} onClick={() => followUp(
               question.length <= limits.question ? question : text.slice(0, limits.question)
-            )}>{text}<Icon name="link" /></button>;
+            )}>{text}<Icon name="arrow" /></button>;
           })}
         </section>
       )}
