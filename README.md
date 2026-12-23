@@ -54,12 +54,14 @@ Import your GitHub fork into Vercel as a Next.js project with the directory cont
 
 ### 2026-12-22 UTC · `gemini-3.5-flash-lite` · n=20 live questions
 
-All results below use the latest saved checkpoint per [question](evals/topics.json) in `evals/results/`, cross-checked against `summary.json`. Timings exclude earlier attempts.
+Automated metrics use the latest saved checkpoint per [question](evals/topics.json) in `evals/results/`, cross-checked against `summary.json`. Timings exclude earlier attempts. The project owner supplied the human verdicts separately.
 
 - **Outcomes** — 20/20 successful, 0/20 partial, 0/20 failed. Earlier synthesis attempts for q02 and q07 recorded `provider_unavailable`. Both succeeded on retry.
 - **Citation resolution** — 135/135 retained citation occurrences (100%) referenced a source in the same brief. This checks ID validity only.
-- **Reviewer flags** — 2/87 findings (2.30%) flagged as unsupported across 20/20 reviewed briefs. The denominator includes 85 retained reasons and risks plus both flags.
-- **Primary sources** — 6/199 returned sources (3.02%) met the [classification rule](evals/report.ts). Counts include repeated sources across questions.
+- **Automated reviewer flags** — 2/87 findings (2.30%) flagged as unsupported across 20/20 reviewed briefs. The denominator includes 85 retained reasons and risks plus both flags.
+- **Human claim support** — The project owner reviewed two cited findings per brief across all 20 briefs. The cited evidence fully supported 36/40 findings (90%), partly supported 4/40 (10%) and left 0/40 unsupported (0%). These verdicts apply only to the sample.
+  - Partly supported findings were q02 finding 1, q04 finding 1, q08 finding 2 and q16 finding 2.
+- **Source quality** — Primary-source coverage was weak. Only 6/199 returned sources (3.02%) met the [classification rule](evals/report.ts). Counts include repeated sources across questions. The human review assessed whether the cited evidence supported each claim. It did not establish source authority or independent factual accuracy.
   - Framework migration — 1/40 (2.5%)
   - **Library comparison — 0/40 (0%)**
   - Database/stack adoption — 2/39 (5.13%)
@@ -71,7 +73,6 @@ All results below use the latest saved checkpoint per [question](evals/topics.js
   - Verification (20/20) — 1.825 s (0.907–7.635)
   - Total (20/20) — 6.183 s (3.714–19.800)
 - **Gemini free tier** — $0 per brief recorded for 20/20 briefs. The evaluator assigns this value under free-tier assumptions. It excludes Tavily and does not measure billing or predict paid pricing.
-- **Claim support** — Not Verified (human check pending). The sheet contains 40/40 sampled findings, two per successful brief.
 - **Plain baseline** — 5/5 answers saved using the same model without search or citations. The plain checkpoints omit timestamps and prior errors, so retry dates and counts are unknown. Comparison verdicts are Not Verified (human check pending).
 
 ### Reproducing the evaluation
@@ -122,4 +123,5 @@ Next.js App Router, React, TypeScript, Tailwind CSS and Zod in one Vercel projec
 - [x] 7. Enable keyless demo, API-only BYOK, safety controls and accessibility checks
 - [x] 8. Implement the evaluation runner and launch documentation
 - [x] Save live briefs and plain-model answers
-- [ ] Complete independent claim and comparison reviews
+- [x] Complete owner review of sampled claims
+- [ ] Complete the plain-model comparison review
