@@ -52,8 +52,30 @@ Import your GitHub fork into Vercel as a Next.js project with the directory cont
 
 ## Evaluation
 
-- Live benchmark date, outcome counts, citation resolution, source mix, unsupported claims, latency and failures are **Not Verified**. There is no live summary yet. The [fixed question set](evals/topics.json) includes deliberately underspecified decisions such as whether SQLite is enough for a write-heavy service. The screenshot is a separate example.
-- Claim support and the plain-model comparison verdict are **Not Verified (human check pending)**. Never publish fixture statistics as product metrics.
+### 2026-12-22 UTC · `gemini-3.5-flash-lite` · n=20 live questions
+
+All results below use the latest saved checkpoint per [question](evals/topics.json) in `evals/results/`, cross-checked against `summary.json`. Timings exclude earlier attempts.
+
+- **Outcomes** — 20/20 successful, 0/20 partial, 0/20 failed. Earlier synthesis attempts for q02 and q07 recorded `provider_unavailable`. Both succeeded on retry.
+- **Citation resolution** — 135/135 retained citation occurrences (100%) referenced a source in the same brief. This checks ID validity only.
+- **Reviewer flags** — 2/87 findings (2.30%) flagged as unsupported across 20/20 reviewed briefs. The denominator includes 85 retained reasons and risks plus both flags.
+- **Primary sources** — 6/199 returned sources (3.02%) met the [classification rule](evals/report.ts). Counts include repeated sources across questions.
+  - Framework migration — 1/40 (2.5%)
+  - **Library comparison — 0/40 (0%)**
+  - Database/stack adoption — 2/39 (5.13%)
+  - Production suitability — 3/40 (7.5%)
+  - **Infrastructure/operations — 0/40 (0%)**
+- **Latency** — median and minimum–maximum in seconds, measured separately for each stage and end to end.
+  - Search (20/20) — 1.033 s (0.494–1.912)
+  - Synthesis (20/20) — 3.089 s (1.769–15.727)
+  - Verification (20/20) — 1.825 s (0.907–7.635)
+  - Total (20/20) — 6.183 s (3.714–19.800)
+- **Gemini free tier** — $0 per brief recorded for 20/20 briefs. The evaluator assigns this value under free-tier assumptions. It excludes Tavily and does not measure billing or predict paid pricing.
+- **Claim support** — Not Verified (human check pending). The sheet contains 40/40 sampled findings, two per successful brief.
+- **Plain baseline** — 5/5 answers saved using the same model without search or citations. The plain checkpoints omit timestamps and prior errors, so retry dates and counts are unknown. Comparison verdicts are Not Verified (human check pending).
+
+### Reproducing the evaluation
+
 - Run `npm run eval -- --dry-run` for offline fixtures. This exercises the pipeline with synthetic HTTP responses under `evals/dry-run/`. No credentials or network required.
 - For a live run, supply only terminal-session variables. The evaluator does not load environment files. The following PowerShell commands prompt privately and clear the process variables afterwards. Run them from the repository root in a fresh terminal.
 
@@ -70,7 +92,7 @@ try {
 - Runs execute sequentially. After quota resets, repeat the same commands to resume. Normal resume skips all saved attempts. To retry failed briefs and missing answers, use `npm.cmd run eval -- --retry-failed` in the block above. Successful and partial briefs and saved plain answers stay untouched. The summary counts the latest outcome per ID, retains previous failure dates, stages and codes in `previousFailures`, and lists `issues` and `pendingPlain` separately. If the summary cannot be written, check the safe console error code. Use `npm run eval -- --force` only for a full new run. It archives previous results. Use a fresh run after changing research behavior.
 - Inspect ignored `evals/results/summary.json` and each question's JSON. Copy `claims.blank.json` and `comparison.blank.json` before filling them in because the runner regenerates templates. Review evidence independently, then answer which side was faster to verify and why. The comparison uses the first fixed question in each category. Keep raw files private.
 - State rates use saved attempts, including failures. Remaining questions are separate. Citation resolution counts retained reason and risk IDs against that run's sources. Primary share counts official-doc and release-note classifications plus a conservative [GitHub repository list](evals/report.ts) over all returned sources. These are proxies for authority. Unsupported rate divides flags by retained findings plus flags. Reviewer-only flags are separate. Timing reports sample counts, completed stage medians and the slowest available brief. Missing denominators produce null. Gemini cost applies only to free-tier model use and excludes Tavily.
-- Publish live metrics only from a complete summary, including its UTC dates, model, attempted count, reasons for partial and failed runs and category breakdown. See [portfolio bullets](docs/resume.md).
+- See [portfolio bullets](docs/resume.md) for a shorter summary.
 
 ## Stack and scripts
 
@@ -99,4 +121,5 @@ Next.js App Router, React, TypeScript, Tailwind CSS and Zod in one Vercel projec
 - [x] 6. Build the decision brief interface
 - [x] 7. Enable keyless demo, API-only BYOK, safety controls and accessibility checks
 - [x] 8. Implement the evaluation runner and launch documentation
-- [ ] Complete the live benchmark and independent human review
+- [x] Save live briefs and plain-model answers
+- [ ] Complete independent claim and comparison reviews
