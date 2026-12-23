@@ -1,3 +1,4 @@
+import { claimSummary } from "./exports";
 import type { DecisionBrief } from "../lib/research/models";
 import Icon from "./Icon";
 
@@ -7,19 +8,18 @@ export default function FlaggedClaims({ brief, reviewed }: {
 }) {
   // Flagged findings are removed from the reasons and risks shown in the brief.
   const flags = brief.unsupportedClaims;
-  const total = brief.reasons.length + brief.risks.length + flags.length;
-  const complete = reviewed && total > 0;
+  const { complete, count, clear } = claimSummary(brief, reviewed);
   const state = flags.length ? "warning" : complete ? "clear" : "incomplete";
 
   return (
     <section className={`notice claims ${state}`}>
       <div className="row">
-        <h3>Flagged claims</h3>
-        <span>{complete ? `${total} claim${total === 1 ? "" : "s"} checked` : "Review incomplete"} · {flags.length} flagged</span>
+        <h3>{flags.length > 0 && <Icon name="risk" />}Flagged claims</h3>
+        <span>{count}</span>
       </div>
       {flags.length > 0
         ? <ul>{flags.map((claim, index) => <li key={index}>{claim}</li>)}</ul>
-        : complete && <p><Icon name="check" />All claims checked against their sources — nothing flagged.</p>}
+        : complete && <p><Icon name="check" />{clear}</p>}
     </section>
   );
 }

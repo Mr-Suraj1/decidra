@@ -1,12 +1,11 @@
-import { useState } from "react";
-import ProductDemo from "./ProductDemo";
-import Icon from "./Icon";
-import { Summary } from "./BriefView";
-import SourceList from "./SourceList";
-import FlaggedClaims from "./UnsupportedClaims";
-import { example } from "./example";
+"use client";
 
-export const repository = "https://github.com/Mr-Suraj1/decidra";
+import Link from "next/link";
+import Header, { GitHub, LandingLinks, repository } from "./Header";
+import { Privacy } from "./QuestionForm";
+import ProductDemo from "./ProductDemo";
+import DecisionStory from "./DecisionStory";
+import Icon from "./Icon";
 
 const questions = [
   ["How is this different from Perplexity or ChatGPT?",
@@ -24,39 +23,52 @@ const metrics = [
   ["5/5", "Pairs judged faster to verify than a plain chatbot answer in human review"],
 ];
 
-export default function Landing({ active, cite }: { active: string; cite: (id: string) => void }) {
-  const [preview, setPreview] = useState("");
+export default function Landing({ pixel }: { pixel: string }) {
   return (
     <>
-      <ProductDemo />
-      <section className="sample" id="example" tabIndex={-1}>
-        <p className="eyebrow">Example decision brief</p>
-        <h2>{example.question}</h2>
-        <div className="results">
-          <article className="brief">
-            <Summary brief={example} cite={cite} preview={setPreview} />
-            <FlaggedClaims brief={example} reviewed />
-          </article>
-          <SourceList sources={example.sources} active={active} preview={preview} />
+      <Header />
+      <main className="landing">
+        <div className="intro">
+          <p className="eyebrow">Decision briefs for engineers</p>
+          <h1>Make the call. Check the evidence.</h1>
+          <div className="heroActions">
+            <Link className="primary" href="/app" prefetch={false}>Start a decision <Icon name="arrow" /></Link>
+            <a className="quietAction" href="#how-it-works">See how it works <Icon name="down" /></a>
+          </div>
         </div>
-      </section>
-      <section className="metrics" id="benchmark" tabIndex={-1} aria-label="Benchmark results">
-        <dl>
-          {metrics.map(([number, label]) => (
-            <div key={number}><dt>{label}</dt><dd>{number}</dd></div>
+        <ProductDemo />
+        <DecisionStory />
+        <section className="metrics" id="benchmark" tabIndex={-1} aria-label="Benchmark results">
+          <dl>
+            {metrics.map(([number, label]) => (
+              <div key={number}><dt>{label}</dt><dd>{number}</dd></div>
+            ))}
+          </dl>
+          <p>Measured on a 20-question benchmark. Full methodology in the <a href={repository + "#evaluation"}>README</a>.</p>
+        </section>
+        <section className="faq" id="faq" tabIndex={-1}>
+          <h2>Frequently asked questions</h2>
+          {questions.map(([question, answer]) => (
+            <details key={question}>
+              <summary>{question}<Icon name="plus" /></summary>
+              <p>{answer}</p>
+            </details>
           ))}
-        </dl>
-        <p>Measured on a 20-question benchmark. Full methodology in the <a href={repository + "#evaluation"}>README</a>.</p>
-      </section>
-      <section className="faq" id="faq" tabIndex={-1}>
-        <h2>Frequently asked questions</h2>
-        {questions.map(([question, answer]) => (
-          <details key={question}>
-            <summary>{question}<Icon name="plus" /></summary>
-            <p>{answer}</p>
-          </details>
-        ))}
-      </section>
+        </section>
+      </main>
+      <footer>
+        <div className="containerInner">
+          <strong>Make the call. Check the evidence.</strong>
+          <Privacy footer={<><LandingLinks /><GitHub /></>} />
+          <div className={`footerMark ${pixel}`} aria-hidden="true" onPointerMove={event => {
+            if (event.pointerType !== "mouse") return;
+            const el = event.currentTarget;
+            const rect = el.getBoundingClientRect();
+            el.style.setProperty("--x", `${event.clientX - rect.left}px`);
+            el.style.setProperty("--y", `${event.clientY - rect.top}px`);
+          }}>Decidra</div>
+        </div>
+      </footer>
     </>
   );
 }

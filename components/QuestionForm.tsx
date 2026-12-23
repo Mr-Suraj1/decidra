@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { limits, ResearchInputSchema, type ResearchInput, type DecisionBrief } from "../lib/research/models";
 import Icon from "./Icon";
 
@@ -27,9 +27,8 @@ export function Privacy({ footer }: { footer?: React.ReactNode }) {
 }
 
 type Props = {
-  cancel?: () => void;
   initial?: ResearchInput;
-  followUp?: DecisionBrief;
+  followUp?: React.Ref<(text: string) => void>;
   demo: boolean;
   limited: boolean;
   run: (input: ResearchInput) => void;
@@ -38,7 +37,7 @@ type Props = {
   locked: boolean;
 };
 
-export default function QuestionForm({ initial, followUp, cancel, demo, limited, run, error, retry, locked }: Props) {
+export default function QuestionForm({ initial, followUp, demo, limited, run, error, retry, locked }: Props) {
   const [question, setQuestion] = useState(initial?.question ?? "");
   const [context, setContext] = useState(initial?.context ?? "");
   const [options, setOptions] = useState(initial?.options?.join(", ") ?? "");
@@ -50,20 +49,22 @@ export default function QuestionForm({ initial, followUp, cancel, demo, limited,
       input.style.height = "auto";
       input.style.height = `${input.scrollHeight}px`;
     }
+    if (locked) return;
     fit();
     window.addEventListener("resize", fit);
     return () => window.removeEventListener("resize", fit);
   }, [question, locked]);
 
   const id = followUp ? "follow-up" : "question";
-  const suggestions = followUp ? [...new Set([
-    followUp.changeConditions[0], followUp.nextSteps[0], followUp.changeConditions[1], followUp.nextSteps[1],
-  ].filter(Boolean))].slice(0, 3) : [];
+  useImperativeHandle(followUp, () => (text: string) => {
+    setQuestion(text);
+    field.current?.focus({ preventScroll: true });
+  }, []);
 
   function fill(text: string) {
     setQuestion(text);
     field.current?.focus({ preventScroll: true });
-    field.current?.scrollIntoView?.({ block: followUp ? "center" : "nearest" });
+    field.current?.scrollIntoView?.({ block: "nearest" });
   }
 
   const parsed = ResearchInputSchema.safeParse({
@@ -76,25 +77,20 @@ export default function QuestionForm({ initial, followUp, cancel, demo, limited,
 
   return (
     <>
-      {followUp && (
-        <section className="followUps">
-          <h3>Ask next</h3>
-          {suggestions.map(text => (
-            <button type="button" key={text} onClick={() => {
-              const next = `${followUp.question} How would this affect the decision? ${text}`;
-              fill(next.length <= limits.question ? next : text.slice(0, limits.question));
-            }}>{text}<Icon name="link" /></button>
-          ))}
-        </section>
-      )}
-      <form className="composer" autoComplete="off" onSubmit={event => {
+      <form className={followUp ? "composer nextComposer" : "composer"} autoComplete="off" onSubmit={event => {
         event.preventDefault();
         if (ready) run(parsed.data);
       }}>
         <fieldset disabled={locked}>
           <label className="sr-only" htmlFor={id}>{followUp ? "Follow-up question" : "Decision question"}</label>
-          <div className={cancel ? "questionBar busy" : "questionBar"}>
+          <div className="questionBar">
             <textarea ref={field} id={id} className="questionInput" maxLength={limits.question} rows={1}
+              onKeyDown={event => {
+                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  if (ready && !event.repeat) event.currentTarget.form?.requestSubmit();
+                }
+              }}
               required value={question} placeholder={followUp ? "Ask a follow-up question..." : "Ask a technical decision question..."}
               onChange={event => setQuestion(event.target.value)} />
             <span className="sendWrap" title={retry ? "Retry" : "Generate brief"}>
@@ -138,12 +134,26 @@ export default function QuestionForm({ initial, followUp, cancel, demo, limited,
             </div>
           )}
         </fieldset>
-        {cancel && <button className="cancel" type="button" onClick={cancel}>Cancel</button>}
       </form>
       {!followUp && <Privacy />}
-      {!followUp && !retry && !locked && (
-        <a className="exampleLink" href="#example">See an example brief <Icon name="down" /></a>
-      )}
     </>
+  );
+}
+
+export function Suggestions({ brief, onAsk }: { brief: DecisionBrief; onAsk: (question: string) => void }) {
+  const suggestions = [...new Set([
+    brief.changeConditions[0], brief.nextSteps[0], brief.changeConditions[1], brief.nextSteps[1],
+  ].filter(Boolean))].slice(0, 3);
+  if (!suggestions.length) return null;
+  return (
+    <section className="followUps">
+      <h3>Ask next</h3>
+      {suggestions.map(text => (
+        <button type="button" key={text} onClick={() => {
+          const next = `${brief.question} How would this affect the decision? ${text}`;
+          onAsk(next.length <= limits.question ? next : text.slice(0, limits.question));
+        }}>{text}<Icon name="link" /></button>
+      ))}
+    </section>
   );
 }

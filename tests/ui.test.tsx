@@ -4,6 +4,7 @@ import SourceList from "../components/SourceList";
 import { limits } from "../lib/research/models";
 import { afterEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import Landing from "../components/Landing";
 import Home from "../components/Home";
 import { readEvents } from "../components/stream";
 import type { RunEvent } from "../lib/research/events";
@@ -42,6 +43,13 @@ test("split UTF-8, incomplete lines, invalid events and terminal without a newli
   for await (const event of readEvents(stream)) events.push(event);
   expect(events).toEqual([early, success]);
 });
+
+function landing() {
+  const fetchFn = vi.fn();
+  vi.stubGlobal("fetch", fetchFn);
+  render(<Landing pixel="pixel" />);
+  return { fetchFn };
+}
 
 function setup(demo = true, local = false) {
   let stream!: ReadableStreamDefaultController<Uint8Array>;
@@ -90,7 +98,8 @@ test("examples work without API-key fields", () => {
   const status = screen.getByRole("status");
   expect(status.textContent).toBe("Brief ready · 1.25s");
   expect(status.textContent).not.toMatch(/gemini|openai|tier|\$/i);
-  expect(screen.getByRole("heading", { name: "Flagged claims" })).toBeTruthy();
+  expect(Array.from(document.querySelectorAll(".brief h3"), el => el.textContent?.split(" confidence")[0]))
+    .toEqual([expect.stringMatching(/^Recommendation/), "Key reasons", "Risks and trade-offs", "What would change this", "Suggested next steps", "Flagged claims"]);
   expect(screen.getByText("2 claims checked · 1 flagged")).toBeTruthy();
   expect(screen.getByText("Speed — unsupported").closest(".warning")).toBeTruthy();
   source.scrollIntoView = vi.fn();
@@ -163,7 +172,7 @@ test("unavailable server keys prevent a run", () => {
   const { change } = setup();
   expect(screen.queryByLabelText(/API key/i)).toBeNull();
   expect(screen.queryByText(/API keys/i)).toBeNull();
-  expect(screen.getAllByText(/Your question is sent to search and AI providers/)).toHaveLength(2);
+  expect(screen.getAllByText(/Your question is sent to search and AI providers/)).toHaveLength(1);
   expect(screen.queryByText(/Google may use/)).toBeNull();
   for (const button of screen.getAllByRole("button", { name: "Privacy" })) {
     fireEvent.click(button);
@@ -258,10 +267,10 @@ test("S10 stays in a single-line badge and its citation highlights the source", 
   expect(link.scrollIntoView).toHaveBeenCalledOnce();
 });
 
-test("landing page presents the decision form without credentials or selectors", () => {
+test("app page presents the decision form without credentials or selectors", () => {
   setup();
   expect(screen.getByRole("heading", { level: 1 }).textContent)
-    .toBe("Make the call. Check the evidence.");
+    .toBe("What decision are you making?");
   expect(screen.getByRole("textbox", { name: "Decision question" })).toBeTruthy();
   expect(screen.queryByRole("combobox")).toBeNull();
   expect(document.querySelector('input[type="password"]')).toBeNull();
@@ -273,14 +282,17 @@ test("timeline shows only streamed durations and real workflow stages", async ()
   fireEvent.click(generate);
   const steps = screen.getByRole("list", { name: "Research progress" });
   expect(Array.from(steps.querySelectorAll("strong"), e => e.textContent))
-    .toEqual(["Search the web", "Draft the brief", "Verify findings"]);
+    .toEqual([]);
   expect(steps.querySelectorAll(".running").length).toBe(0);
   await emit({ type: "stage_started", stage: "search" },
     { type: "stage_completed", stage: "search", durationMs: 1270 },
-    { type: "stage_started", stage: "synthesis" });
+    early, { type: "stage_started", stage: "synthesis" });
   expect(steps.querySelector(".completed")?.textContent).toContain("1.27s");
-  expect(steps.querySelector(".running strong")?.textContent).toBe("Draft the brief");
-  expect(steps.querySelector(".pending strong")?.textContent).toBe("Verify findings");
+  expect(steps.querySelector(".running strong")?.textContent).toBe("Drafting the brief");
+  expect(steps.textContent).toContain("Found 1 source");
+  expect(steps.textContent).not.toContain("Verifying claims");
+  await emit({ type: "stage_started", stage: "verification" });
+  expect(steps.textContent).toContain("Verifying claims");
 });
 
 test.each(["changeConditions", "nextSteps"])("follow-up from %s prefills a fresh question without submitting", async field => {
@@ -308,39 +320,22 @@ test("initial theme is light unless the visitor saved a choice", () => {
   expect(document.documentElement.dataset.theme).toBe("dark");
 });
 
-test("saved q01 example links to real sources and gives way to live progress", () => {
-  const { generate, fetchFn } = setup();
-  expect(screen.getByRole("heading", { name: "Should we migrate from Next.js 14 to Next.js 15 now?" })).toBeTruthy();
-  const source = document.getElementById("S10")!;
-  expect(source.getAttribute("href")).toBe("https://www.luckymedia.dev/blog/next-js-15-an-early-look-and-release-date");
-  source.scrollIntoView = vi.fn();
-  const chip = screen.getByRole("button", { name: "[S10]" });
-  fireEvent.mouseEnter(chip);
-  expect(source.hasAttribute("data-preview")).toBe(true);
-  fireEvent.mouseLeave(chip);
-  expect(source.hasAttribute("data-preview")).toBe(false);
-  fireEvent.focus(chip);
-  expect(source.hasAttribute("data-preview")).toBe(true);
-  expect(source.scrollIntoView).not.toHaveBeenCalled();
-  fireEvent.blur(chip);
-  fireEvent.click(chip);
-  expect(source.getAttribute("aria-current")).toBe("true");
-  expect(document.activeElement).toBe(source);
-  expect(source.scrollIntoView).toHaveBeenCalledOnce();
+test("Try pills fill only, Shift+Enter inserts a line and Enter starts research", () => {
+  const { fetchFn } = setup();
+  const input = screen.getByLabelText("Decision question") as HTMLTextAreaElement;
   for (const button of document.querySelectorAll(".examples button")) {
     fireEvent.click(button);
-    expect((screen.getByLabelText("Decision question") as HTMLTextAreaElement).value).toBe(button.getAttribute("title"));
+    expect(input.value).toBe(button.getAttribute("title"));
   }
+  expect(fireEvent.keyDown(input, { key: "Enter", shiftKey: true })).toBe(true);
   expect(fetchFn).not.toHaveBeenCalled();
-  fireEvent.click(generate);
-  expect(screen.queryByText("Example decision brief")).toBeNull();
-  expect(screen.queryByText("How it works")).toBeNull();
-  expect(screen.queryByText("20/20")).toBeNull();
-  expect(screen.queryByText("Frequently asked questions")).toBeNull();
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(fetchFn).toHaveBeenCalledOnce();
+  expect(document.querySelector(".questionBubble")?.textContent).toBe(input.value);
 });
 
 test("benchmark labels include the measured denominators and human judgments", () => {
-  setup();
+  landing();
   expect(Array.from(document.querySelectorAll(".metrics dd"), x => x.textContent))
     .toEqual(["20/20", "100%", "90%", "5/5"]);
   expect(screen.getByText(/135\/135/)).toBeTruthy();
@@ -360,7 +355,17 @@ test("Markdown download preserves streamed bytes", async () => {
     static revokeObjectURL = vi.fn();
   });
   const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-  fireEvent.click(screen.getByText("Download Markdown"));
+  const menu = screen.getByRole("button", { name: "Download" });
+  fireEvent.click(menu);
+  expect(screen.getByText("PDF")).toBeTruthy();
+  expect(screen.getByText("Word document (.docx)")).toBeTruthy();
+  fireEvent.keyDown(menu, { key: "Escape" });
+  expect(screen.queryByText("Markdown")).toBeNull();
+  fireEvent.click(menu);
+  fireEvent.pointerDown(document.body);
+  expect(screen.queryByText("Markdown")).toBeNull();
+  fireEvent.click(menu);
+  fireEvent.click(screen.getByText("Markdown"));
   expect(click).toHaveBeenCalledOnce();
   const reader = new FileReader();
   const bytes = new Promise(resolve => { reader.onload = () => resolve(reader.result); });
@@ -368,12 +373,12 @@ test("Markdown download preserves streamed bytes", async () => {
   expect(Array.from(new Uint8Array(await bytes as ArrayBuffer))).toEqual(Array.from(encode(markdown)));
 });
 
-test("compact indigo question bar contains Generate and only counts entered characters", () => {
+test("compact orange question bar contains Generate and only counts entered characters", () => {
   const { generate, change, fetchFn } = setup();
   const css = readFileSync("app/globals.css", "utf8");
-  expect(css).toMatch(/--indigo: #4F46E5/i);
-  expect(css).toMatch(/--indigo: #818CF8/i);
-  expect(css).toMatch(/\.primary \{[^}]*background: var\(--indigo\)/);
+  expect(css).toMatch(/--brand: #EA580C/i);
+  expect(css).toMatch(/--brand: #FB923C/i);
+  expect(css).toMatch(/\.primary \{[^}]*background: var\(--button\)/);
   const input = screen.getByLabelText("Decision question") as HTMLTextAreaElement;
   expect(input.rows).toBe(1);
   expect(generate.classList.contains("send")).toBe(true);
@@ -388,10 +393,8 @@ test("compact indigo question bar contains Generate and only counts entered char
   expect(fetchFn).not.toHaveBeenCalled();
 });
 
-test("example and complete live briefs count their own checked claims", async () => {
+test("complete live briefs count their own checked claims", async () => {
   const { generate, fill, emit } = setup();
-  expect(screen.getByText("3 claims checked · 0 flagged", { selector: ".claims .row span" })).toBeTruthy();
-  expect(screen.getByText(/All claims checked against their sources/).closest(".clear")).toBeTruthy();
   fill();
   fireEvent.click(generate);
   await emit({ ...output, brief: { ...brief, unsupportedClaims: [] } }, success);
@@ -400,7 +403,7 @@ test("example and complete live briefs count their own checked claims", async ()
 });
 
 test("FAQ has three expandable questions without triggering research", () => {
-  const { fetchFn } = setup();
+  const { fetchFn } = landing();
   const rows = document.querySelectorAll(".faq summary");
   expect(Array.from(rows, row => row.textContent)).toEqual([
     "How is this different from Perplexity or ChatGPT?",
@@ -420,32 +423,32 @@ test("local Geist fonts, no hero description, and decorative footer", () => {
   expect(layout).toContain("Geist-Variable.woff2");
   expect(layout).toContain("GeistMono-Variable.woff2");
   expect(layout).not.toMatch(/https?:|next\/font\/google/);
-  setup();
+  landing();
   expect(document.querySelector(".intro h1 + p")).toBeNull();
   expect(document.querySelector(".footerMark")?.getAttribute("aria-hidden")).toBe("true");
 });
 
-test("section links target the example without research and disappear in the workspace", () => {
-  vi.stubGlobal("scrollTo", vi.fn());
-  const { generate, fill, fetchFn } = setup();
+test("landing navigation, real decision examples and no composer", () => {
+  const { fetchFn } = landing();
   const nav = screen.getByRole("navigation", { name: "Sections" });
-  expect(Array.from(nav.querySelectorAll("a"), a => a.hash)).toEqual(["#example", "#benchmark", "#faq"]);
-  const link = screen.getByRole("link", { name: "See an example brief" });
-  expect(link.getAttribute("href")).toBe("#example");
-  expect(document.querySelector("#example")).toBeTruthy();
-  fireEvent.click(link);
+  expect(Array.from(nav.querySelectorAll("a"), a => a.hash)).toEqual(["#how-it-works", "#benchmark", "#faq"]);
+  expect(screen.getAllByRole("link", { name: "Start a decision" }).map(link => link.getAttribute("href")))
+    .toEqual(["/app", "/app"]);
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(document.querySelector("#example")).toBeNull();
+  expect(document.querySelector(".intro h1")?.textContent).toBe("Make the call. Check the evidence.");
+  expect(Array.from(document.querySelectorAll(".beat h2"), el => el.textContent))
+    .toEqual(["Migration decisions", "Library and framework choices", "Architecture adoption"]);
+  const questions = JSON.parse(readFileSync("evals/topics.json", "utf8"));
+  for (const id of ["q01", "q05", "q09"]) {
+    const topic = questions.find((item: { id: string }) => item.id === id);
+    expect(document.querySelector(".story")?.textContent).toContain(topic.question);
+  }
   expect(fetchFn).not.toHaveBeenCalled();
-  fill();
-  fireEvent.click(generate);
-  expect(screen.queryByRole("navigation", { name: "Sections" })).toBeNull();
-  expect(document.querySelector(".demo")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Decidra" }));
-  expect(fetchFn.mock.calls[0][1]?.signal?.aborted).toBe(true);
-  expect(screen.getByRole("navigation", { name: "Sections" })).toBeTruthy();
 });
 
 test("walkthrough can be paused and resumed without research", () => {
-  const { fetchFn } = setup();
+  const { fetchFn } = landing();
   fireEvent.click(screen.getByRole("button", { name: "Pause demo" }));
   expect(document.querySelector(".demo")?.getAttribute("data-paused")).toBe("true");
   fireEvent.click(screen.getByRole("button", { name: "Play demo" }));
@@ -455,7 +458,7 @@ test("walkthrough can be paused and resumed without research", () => {
 
 test("reduced motion shows the final q01 frame without autoplay", () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
-  setup();
+  landing();
   expect(screen.queryByRole("button", { name: "Pause demo" })).toBeNull();
   expect(document.querySelector(".demo")?.getAttribute("data-complete")).toBe("true");
   expect(document.querySelector(".demo [data-highlight=true] .sourceId")?.textContent).toBe("S8");

@@ -6,10 +6,9 @@ const labels = {
   github: "GitHub", blog: "Blog", other: "Other",
 };
 
-export default function SourceList({ sources, active, preview }: {
+export default function SourceList({ sources, active }: {
   sources: (Omit<SourceRecord, "snippet"> & { snippet?: string })[];
   active: string;
-  preview?: string;
 }) {
   return (
     <aside className="sources" aria-label="Sources">
@@ -21,7 +20,6 @@ export default function SourceList({ sources, active, preview }: {
         }
         return (
           <a key={source.id} id={source.id} href={source.url} target="_blank" rel="noopener noreferrer"
-            data-preview={preview === source.id || undefined}
             aria-current={active === source.id ? "true" : undefined}>
             <span className="badge sourceId" style={{ whiteSpace: "nowrap" }}>{source.id}</span>
             <small className={`sourceType ${source.sourceType}`}>

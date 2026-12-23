@@ -1,9 +1,8 @@
-import Home from "../components/Home";
-import { demoKeys, localEnabled } from "../lib/demo";
+import localFont from "next/font/local";
+import Landing from "../components/Landing";
 
-// Per-request CSP nonce and current deployment configuration.
-export const dynamic = "force-dynamic";
+const pixel = localFont({ src: "./fonts/files/GeistPixel-Square.woff2" });
 
 export default function Page() {
-  return <Home demo={!!demoKeys()} local={localEnabled()} />;
+  return <Landing pixel={pixel.className} />;
 }

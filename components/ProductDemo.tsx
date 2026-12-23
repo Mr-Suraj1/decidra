@@ -53,7 +53,7 @@ export default function ProductDemo() {
   }, [frame, visible, paused, reduced]);
 
   return (
-    <section className="demo" ref={root} aria-label="Example walkthrough"
+    <section id="how-it-works" className="demo" ref={root} aria-label="Example walkthrough"
       data-paused={paused || !visible} data-complete={step === done}>
       <div className="row demoHeader">
         <h2>See how it works</h2>
