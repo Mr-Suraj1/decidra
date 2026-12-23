@@ -73,7 +73,11 @@ Automated metrics use the latest saved checkpoint per [question](evals/topics.js
   - Verification (20/20) — 1.825 s (0.907–7.635)
   - Total (20/20) — 6.183 s (3.714–19.800)
 - **Gemini free tier** — $0 per brief recorded for 20/20 briefs. The evaluator assigns this value under free-tier assumptions. It excludes Tavily and does not measure billing or predict paid pricing.
-- **Plain baseline** — 5/5 answers saved using the same model without search or citations. The plain checkpoints omit timestamps and prior errors, so retry dates and counts are unknown. Comparison verdicts are Not Verified (human check pending).
+- **Plain baseline** — The project owner found Decidra faster to verify in **5/5 pairs** (q01, q05, q09, q13 and q17). Each retained finding linked to a source snippet. The same Gemini model answered the same questions without search or citations in the plain condition. This was one reviewer’s judgment of verification effort. No verification times were recorded.
+  - **q01** — The reviewer flagged the plain answer’s advice to wait for Next.js 15.1 as outdated. Decidra cited the maintenance status of Next.js 13 and 14 at the time of the run.
+  - **q09 and q17** — The plain answers gave numbers or thresholds without sources, leaving the reviewer to look them up.
+  - **q13** — The reviewer found the plain answer overconfident. Decidra reported medium confidence and included Prisma’s official documentation and release notes.
+  - Plain checkpoints omit timestamps and prior errors, so retry dates and counts are unknown.
 
 ### Reproducing the evaluation
 
@@ -124,4 +128,4 @@ Next.js App Router, React, TypeScript, Tailwind CSS and Zod in one Vercel projec
 - [x] 8. Implement the evaluation runner and launch documentation
 - [x] Save live briefs and plain-model answers
 - [x] Complete owner review of sampled claims
-- [ ] Complete the plain-model comparison review
+- [x] Complete the plain-model comparison review
