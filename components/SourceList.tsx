@@ -6,9 +6,9 @@ const labels = {
   github: "GitHub", blog: "Blog", other: "Other",
 };
 
-export default function SourceList({ sources, active }: { sources: SourceRecord[]; active: string }) {
+export default function SourceList({ sources, active }: { sources: (Omit<SourceRecord, "snippet"> & { snippet?: string })[]; active: string }) {
   return (
-    <aside className="card sources" aria-label="Sources">
+    <aside className="sources" aria-label="Sources">
       <h2>Sources <span className="counter">{sources.length}</span></h2>
       {sources.map(source => {
         const url = URL.canParse(source.url) ? new URL(source.url) : null;
@@ -19,14 +19,12 @@ export default function SourceList({ sources, active }: { sources: SourceRecord[
           <a key={source.id} id={source.id} href={source.url} target="_blank" rel="noopener noreferrer"
             aria-current={active === source.id ? "true" : undefined}>
             <span className="badge sourceId" style={{ whiteSpace: "nowrap" }}>{source.id}</span>
-            <div>
-              <strong>{source.title}</strong>
-              <small>{url.hostname}</small>
-              <small className={`sourceType ${source.sourceType}`}>
-                {labels[source.sourceType]}
-              </small>
-            </div>
+            <small className={`sourceType ${source.sourceType}`}>
+              {labels[source.sourceType]}
+            </small>
             <Icon name="link" />
+            <strong>{source.title}</strong>
+            <small>{url.hostname}</small>
           </a>
         );
       })}

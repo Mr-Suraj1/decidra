@@ -11,6 +11,29 @@ function download(markdown: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+export function Summary({ brief, cite }: {
+  brief: Pick<DecisionBrief, "recommendation" | "confidence" | "reasons" | "risks">;
+  cite: (id: string) => void;
+}) {
+  function findings(items: Finding[], icon: "check" | "risk") {
+    return <ul className="findings">{items.map(({ text, sourceIds }, index) => (
+      <li key={index}><Icon name={icon} /><div>{text} {sourceIds.map(id => (
+        <button className="badge citation" key={id} onClick={() => cite(id)}>[{id}]</button>
+      ))}</div></li>
+    ))}</ul>;
+  }
+  return (
+    <>
+      <section className="recommendation">
+        <h3>Recommendation <span className="badge">{brief.confidence} confidence</span></h3>
+        <p>{brief.recommendation}</p>
+      </section>
+      <h3>Key reasons</h3>{findings(brief.reasons, "check")}
+      <h3>Risks and trade-offs</h3>{findings(brief.risks, "risk")}
+    </>
+  );
+}
+
 export default function BriefView({ brief, markdown, cite, followUp }: {
   brief: DecisionBrief; markdown: string; cite: (id: string) => void;
   followUp?: (question: string) => void;
@@ -19,22 +42,10 @@ export default function BriefView({ brief, markdown, cite, followUp }: {
     brief.changeConditions[0], brief.nextSteps[0], brief.changeConditions[1], brief.nextSteps[1],
   ].filter(Boolean))].slice(0, 3);
 
-  function findings(items: Finding[]) {
-    return <ul>{items.map(({ text, sourceIds }, index) => (
-      <li key={index}>{text} {sourceIds.map(id => (
-        <button className="badge citation" key={id} onClick={() => cite(id)}>[{id}]</button>
-      ))}</li>
-    ))}</ul>;
-  }
   return (
-    <article className="card brief">
+    <article className="brief">
       <h2>{brief.question}</h2>
-      <section className="recommendation">
-        <h3>Recommendation <span className="badge">{brief.confidence} confidence</span></h3>
-        <p>{brief.recommendation}</p>
-      </section>
-      <h3>Key reasons</h3>{findings(brief.reasons)}
-      <h3>Risks and trade-offs</h3>{findings(brief.risks)}
+      <Summary brief={brief} cite={cite} />
       <h3>What would change this recommendation</h3>
       <ul>{brief.changeConditions.map((text, i) => <li key={i}>{text}</li>)}</ul>
       <h3>Suggested next steps</h3>

@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import localFont from "next/font/local";
 import "./globals.css";
+
+const inter = localFont({ src: "./fonts/files/inter-latin-wght-normal.woff2", weight: "100 900" });
 
 export const metadata: Metadata = {
   title: "Decidra | Technical decision briefs",
@@ -17,10 +20,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           let theme;
           try { theme = localStorage.getItem("decidra-theme") } catch {}
           document.documentElement.dataset.theme = ["dark", "light"].includes(theme)
-            ? theme : "dark";
+            ? theme : "light";
         })()`}</script>
       </head>
-      <body>{children}</body>
+      <body className={inter.className}>{children}</body>
     </html>
   );
 }

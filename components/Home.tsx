@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import QuestionForm from "./QuestionForm";
+import Landing, { repository } from "./Landing";
+import QuestionForm, { Privacy } from "./QuestionForm";
 import ProgressSteps, { type Progress } from "./ProgressSteps";
 import SourceList from "./SourceList";
 import BriefView from "./BriefView";
@@ -142,26 +143,33 @@ export default function Home({ demo = false, local = false }: { demo?: boolean; 
 
   return (
     <>
-      <header className="row">
-        <div className="wordmark"><span aria-hidden="true" />Decidra</div>
-        <div className="row headerTools">
-          <a href="https://github.com/Mr-Suraj1/decidra" target="_blank" rel="noopener noreferrer">
-            GitHub <Icon name="link" />
-          </a>
-          <button type="button" className="themeToggle" onClick={toggleTheme}>
-            <span className="toDark"><Icon name="moon" /><span className="sr-only">Dark mode</span></span>
-            <span className="toLight"><Icon name="sun" /><span className="sr-only">Light mode</span></span>
-          </button>
+      <header>
+        <div className="row containerInner">
+          <div className="wordmark"><span aria-hidden="true">D</span>Decidra</div>
+          <div className="row headerTools">
+            <a href={repository} target="_blank" rel="noopener noreferrer">
+              GitHub <Icon name="link" />
+            </a>
+            <button type="button" className="themeToggle" onClick={toggleTheme}>
+              <span className="toDark"><Icon name="moon" /><span className="sr-only">Dark mode</span></span>
+              <span className="toLight"><Icon name="sun" /><span className="sr-only">Light mode</span></span>
+            </button>
+          </div>
         </div>
       </header>
       <main className={run ? "workspace" : ""}>
         {!run && <div className="intro">
-          <h1>Technical decisions, backed by <br /><em>sources you can check.</em></h1>
-          <p>Turn a technical question into a decision brief with cited reasons, risks and next steps.</p>
+          <p className="eyebrow">For developers making technical decisions</p>
+          <h1>Technical decisions, backed by sources you can check.</h1>
+          <p>Type an architecture or migration question and Decidra searches the web to produce a cited brief with unsupported claims visibly flagged.</p>
         </div>}
         {limited && !running && <p role="status" className="notice partial">
           Demo session limit reached ({sessionLimit} runs). Refresh to start a new session.
         </p>}
+        <div className="entry">
+          <QuestionForm demo={demo || local} limited={limited} key={form.id}
+            initialQuestion={form.question} run={start} retry={retry} locked={!!run && !retry} error={error} />
+        </div>
         {run && (
           <div className="row toolbar">
             <h1>{running ? "Research in progress" : run.output ? "Decision brief" : "Research stopped"}</h1>
@@ -169,25 +177,30 @@ export default function Home({ demo = false, local = false }: { demo?: boolean; 
               : <button onClick={() => reset()}><Icon name="plus" /> New decision</button>}
           </div>
         )}
-        <div className={run ? "results" : "entry"}>
-          <div className="min-w-0">
-            {run && <>
-              <ProgressSteps provider="gemini" progress={run.progress} result={run.result} interrupted={run.interrupted} />
-              {run.result?.status === "partial" && (
-                <button disabled={limited} className="textButton" onClick={() => {
-                  if (lastInput.current) void start(lastInput.current);
-                }}>Retry</button>
-              )}
-            </>}
-            <div hidden={!!run && !retry}>
-              <QuestionForm demo={demo || local} limited={limited} key={form.id} initialQuestion={form.question} run={start}
-                retry={retry} running={!!running} error={error} />
+        {run ? <>
+          <ProgressSteps provider="gemini" progress={run.progress} result={run.result} interrupted={run.interrupted} />
+          {run.result?.status === "partial" && (
+            <button disabled={limited} className="textButton" onClick={() => {
+              if (lastInput.current) void start(lastInput.current);
+            }}>Retry</button>
+          )}
+          {(run.output || run.sources.length > 0) && (
+            <div className="results">
+              {run.output && <BriefView {...run.output} cite={cite} followUp={running || limited ? undefined : reset} />}
+              {!!run.sources.length && <SourceList sources={run.sources} active={active} />}
             </div>
-            {run?.output && <BriefView {...run.output} cite={cite} followUp={running || limited ? undefined : reset} />}
-          </div>
-          {!!run?.sources.length && <SourceList sources={run.sources} active={active} />}
-        </div>
+          )}
+        </> : <Landing active={active} cite={cite} />}
       </main>
+      <footer>
+        <div className="containerInner">
+          <div className="row">
+            <strong>Decidra — Technical decisions, backed by sources you can check.</strong>
+            <a href={repository} target="_blank" rel="noopener noreferrer">GitHub <Icon name="link" /></a>
+          </div>
+          <Privacy />
+        </div>
+      </footer>
     </>
   );
 }

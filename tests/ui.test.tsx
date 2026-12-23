@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import SourceList from "../components/SourceList";
 import { limits } from "../lib/research/models";
 import { afterEach, expect, test, vi } from "vitest";
@@ -49,7 +50,7 @@ function setup(demo = true, local = false) {
   })));
   vi.stubGlobal("fetch", fetchFn);
   render(<Home demo={demo} local={local} />);
-  const generate = screen.getByRole("button", { name: "Generate decision brief" }) as HTMLButtonElement;
+  const generate = screen.getByRole("button", { name: "Generate brief" }) as HTMLButtonElement;
   const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
   function fill() {
     change("Decision question", brief.question);
@@ -66,7 +67,7 @@ test("examples work without API-key fields", () => {
   const { generate, fetchFn, change } = setup();
   expect(generate.disabled).toBe(true);
   expect(screen.queryByLabelText(/API key/i)).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: /Should we migrate/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Next.js 14 to 15 migration/ }));
   expect((screen.getByLabelText("Decision question") as HTMLTextAreaElement).value).toContain("Next.js");
   expect(document.activeElement).toBe(screen.getByLabelText("Decision question"));
   expect(fetchFn).not.toHaveBeenCalled();
@@ -156,9 +157,9 @@ test("unavailable server keys prevent a run", () => {
   const { change } = setup();
   expect(screen.queryByLabelText(/API key/i)).toBeNull();
   expect(screen.queryByText(/API keys/i)).toBeNull();
-  expect(screen.getByText(/Google may use/)).toBeTruthy();
+  expect(screen.getAllByText(/Google may use/)).toHaveLength(2);
   expect(screen.getByLabelText("Decision question").getAttribute("maxlength")).toBe(String(limits.question));
-  fireEvent.click(screen.getByText(/Context and options/));
+  fireEvent.click(screen.getByText(/Add context/));
   expect(screen.getByLabelText("Context").getAttribute("maxlength")).toBe(String(limits.context));
   change("Options to compare", "one,two");
   expect(screen.getByText(`2/${limits.options} options · ${limits.option} characters each`)).toBeTruthy();
@@ -280,4 +281,65 @@ test.each(["changeConditions", "nextSteps"])("follow-up from %s prefills a fresh
   expect(input.value).toContain("Measure migration time");
   expect(document.activeElement).toBe(input);
   expect(fetchFn).toHaveBeenCalledTimes(1);
+});
+
+test("initial theme is light unless the visitor saved a choice", () => {
+  const layout = readFileSync("app/layout.tsx", "utf8");
+  const script = layout.match(/<script nonce=\{nonce\}>\{`([\s\S]+?)`\}<\/script>/)![1];
+  const initialize = new Function(script);
+  initialize();
+  expect(document.documentElement.dataset.theme).toBe("light");
+  localStorage.setItem("decidra-theme", "dark");
+  initialize();
+  expect(document.documentElement.dataset.theme).toBe("dark");
+});
+
+test("saved q01 example links to real sources and gives way to live progress", () => {
+  const { generate, fetchFn } = setup();
+  expect(screen.getByText("Should we migrate from Next.js 14 to Next.js 15 now?")).toBeTruthy();
+  const source = document.getElementById("S10")!;
+  expect(source.getAttribute("href")).toBe("https://www.luckymedia.dev/blog/next-js-15-an-early-look-and-release-date");
+  source.scrollIntoView = vi.fn();
+  fireEvent.click(screen.getByRole("button", { name: "[S10]" }));
+  expect(source.getAttribute("aria-current")).toBe("true");
+  expect(document.activeElement).toBe(source);
+  expect(source.scrollIntoView).toHaveBeenCalledOnce();
+  for (const button of document.querySelectorAll(".examples button")) {
+    fireEvent.click(button);
+    expect((screen.getByLabelText("Decision question") as HTMLTextAreaElement).value).toBe(button.getAttribute("title"));
+  }
+  expect(fetchFn).not.toHaveBeenCalled();
+  fireEvent.click(generate);
+  expect(screen.queryByText("Example decision brief")).toBeNull();
+  expect(screen.queryByText("How it works")).toBeNull();
+  expect(screen.queryByText("20/20")).toBeNull();
+});
+
+test("benchmark labels include the measured denominators and human judgments", () => {
+  setup();
+  expect(Array.from(document.querySelectorAll(".metrics dd"), x => x.textContent))
+    .toEqual(["20/20", "100%", "90%", "5/5"]);
+  expect(screen.getByText(/135\/135/)).toBeTruthy();
+  expect(screen.getByText(/fully supported in human review \(36\/40\)/)).toBeTruthy();
+  expect(screen.getByText(/judged faster to verify/)).toBeTruthy();
+});
+
+test("Markdown download preserves streamed bytes", async () => {
+  const { fill, generate, emit } = setup();
+  fill();
+  fireEvent.click(generate);
+  const markdown = "# café\r\n\n**Evidence** [S1]  \n";
+  await emit({ ...output, markdown }, success);
+  const create = vi.fn(() => "blob:brief");
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL = create;
+    static revokeObjectURL = vi.fn();
+  });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  fireEvent.click(screen.getByText("Download Markdown"));
+  expect(click).toHaveBeenCalledOnce();
+  const reader = new FileReader();
+  const bytes = new Promise(resolve => { reader.onload = () => resolve(reader.result); });
+  reader.readAsArrayBuffer(vi.mocked(URL.createObjectURL).mock.calls[0][0] as Blob);
+  expect(Array.from(new Uint8Array(await bytes as ArrayBuffer))).toEqual(Array.from(encode(markdown)));
 });

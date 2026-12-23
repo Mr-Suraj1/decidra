@@ -12,12 +12,13 @@ const paths = {
   stack: "m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5",
   compare: "M3 7h17l-4-4M21 17H4l4 4",
   database: "M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0",
+  risk: "M12 3 2 21h20L12 3Zm0 7v4m0 3v.2",
   check: "m4 12 5 5L20 6",
 };
 
 export default function Icon({ name }: { name: keyof typeof paths }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    <svg className={name} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
       strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={paths[name]} />
     </svg>
