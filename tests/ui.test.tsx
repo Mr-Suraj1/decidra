@@ -87,7 +87,9 @@ test("examples work without API-key fields", () => {
   const source = screen.getByRole("link", { name: /Guide/ });
   expect(screen.queryByText("Test first")).toBeNull();
   await emit(output, success);
-  expect(screen.getByText(/Brief complete.*1.25s/)).toBeTruthy();
+  const status = screen.getByRole("status");
+  expect(status.textContent).toBe("Brief ready · 1.25s");
+  expect(status.textContent).not.toMatch(/gemini|openai|tier|\$/i);
   expect(screen.getByRole("heading", { name: "Flagged claims" })).toBeTruthy();
   expect(screen.getByText("2 claims checked · 1 flagged")).toBeTruthy();
   expect(screen.getByText("Speed — unsupported").closest(".warning")).toBeTruthy();
@@ -117,6 +119,7 @@ test("partial retains brief and explains missing review", async () => {
   fireEvent.click(generate);
   await emit({ ...output, brief: { ...brief, unsupportedClaims: [] } },
     { ...success, status: "partial", errorCode: "provider_timeout", message: "Reviewer unavailable." });
+  expect(screen.getByText("Brief ready with warnings · 1.25s")).toBeTruthy();
   expect(screen.getByText(/Reviewer unavailable/).classList.contains("partial")).toBe(true);
   expect(screen.getByText("Test first")).toBeTruthy();
   expect(screen.getByText("Review incomplete · 0 flagged")).toBeTruthy();
@@ -288,7 +291,7 @@ test.each(["changeConditions", "nextSteps"])("follow-up from %s prefills a fresh
   await emit({ ...output, brief: { ...brief, [field]: ["Measure migration time"] } }, success);
   expect(screen.getByRole("heading", { name: "Ask next" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Measure migration time" }));
-  const input = screen.getByLabelText("Decision question") as HTMLTextAreaElement;
+  const input = screen.getByLabelText("Follow-up question") as HTMLTextAreaElement;
   expect(input.value).toContain("Measure migration time");
   expect(document.activeElement).toBe(input);
   expect(fetchFn).toHaveBeenCalledTimes(1);
@@ -307,7 +310,7 @@ test("initial theme is light unless the visitor saved a choice", () => {
 
 test("saved q01 example links to real sources and gives way to live progress", () => {
   const { generate, fetchFn } = setup();
-  expect(screen.getByText("Should we migrate from Next.js 14 to Next.js 15 now?")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Should we migrate from Next.js 14 to Next.js 15 now?" })).toBeTruthy();
   const source = document.getElementById("S10")!;
   expect(source.getAttribute("href")).toBe("https://www.luckymedia.dev/blog/next-js-15-an-early-look-and-release-date");
   source.scrollIntoView = vi.fn();
@@ -373,6 +376,10 @@ test("compact indigo question bar contains Generate and only counts entered char
   expect(css).toMatch(/\.primary \{[^}]*background: var\(--indigo\)/);
   const input = screen.getByLabelText("Decision question") as HTMLTextAreaElement;
   expect(input.rows).toBe(1);
+  expect(generate.classList.contains("send")).toBe(true);
+  expect(generate.disabled).toBe(true);
+  expect(generate.parentElement?.title).toBe("Generate brief");
+  expect(css).toMatch(/\.primary\.send \{[^}]*border-radius: 50%/);
   expect(input.closest(".questionBar")?.contains(generate)).toBe(true);
   expect(screen.queryByText("0/300")).toBeNull();
   change("Decision question", "Why?");
@@ -383,7 +390,7 @@ test("compact indigo question bar contains Generate and only counts entered char
 
 test("example and complete live briefs count their own checked claims", async () => {
   const { generate, fill, emit } = setup();
-  expect(screen.getByText("3 claims checked · 0 flagged")).toBeTruthy();
+  expect(screen.getByText("3 claims checked · 0 flagged", { selector: ".claims .row span" })).toBeTruthy();
   expect(screen.getByText(/All claims checked against their sources/).closest(".clear")).toBeTruthy();
   fill();
   fireEvent.click(generate);
@@ -405,4 +412,66 @@ test("FAQ has three expandable questions without triggering research", () => {
     expect(row.closest("details")?.open).toBe(true);
   }
   expect(fetchFn).not.toHaveBeenCalled();
+});
+
+test("local Geist fonts, no hero description, and decorative footer", () => {
+  const layout = readFileSync("app/layout.tsx", "utf8");
+  expect(layout).toContain("next/font/local");
+  expect(layout).toContain("Geist-Variable.woff2");
+  expect(layout).toContain("GeistMono-Variable.woff2");
+  expect(layout).not.toMatch(/https?:|next\/font\/google/);
+  setup();
+  expect(document.querySelector(".intro h1 + p")).toBeNull();
+  expect(document.querySelector(".footerMark")?.getAttribute("aria-hidden")).toBe("true");
+});
+
+test("section links target the example without research and disappear in the workspace", () => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  const { generate, fill, fetchFn } = setup();
+  const nav = screen.getByRole("navigation", { name: "Sections" });
+  expect(Array.from(nav.querySelectorAll("a"), a => a.hash)).toEqual(["#example", "#benchmark", "#faq"]);
+  const link = screen.getByRole("link", { name: "See an example brief" });
+  expect(link.getAttribute("href")).toBe("#example");
+  expect(document.querySelector("#example")).toBeTruthy();
+  fireEvent.click(link);
+  expect(fetchFn).not.toHaveBeenCalled();
+  fill();
+  fireEvent.click(generate);
+  expect(screen.queryByRole("navigation", { name: "Sections" })).toBeNull();
+  expect(document.querySelector(".demo")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Decidra" }));
+  expect(fetchFn.mock.calls[0][1]?.signal?.aborted).toBe(true);
+  expect(screen.getByRole("navigation", { name: "Sections" })).toBeTruthy();
+});
+
+test("walkthrough can be paused and resumed without research", () => {
+  const { fetchFn } = setup();
+  fireEvent.click(screen.getByRole("button", { name: "Pause demo" }));
+  expect(document.querySelector(".demo")?.getAttribute("data-paused")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "Play demo" }));
+  expect(document.querySelector(".demo")?.getAttribute("data-paused")).toBe("false");
+  expect(fetchFn).not.toHaveBeenCalled();
+});
+
+test("reduced motion shows the final q01 frame without autoplay", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  setup();
+  expect(screen.queryByRole("button", { name: "Pause demo" })).toBeNull();
+  expect(document.querySelector(".demo")?.getAttribute("data-complete")).toBe("true");
+  expect(document.querySelector(".demo [data-highlight=true] .sourceId")?.textContent).toBe("S8");
+});
+
+test("submitting a follow-up keeps the workspace and uses the new question", async () => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  const { generate, fill, emit, change, fetchFn } = setup();
+  fill();
+  fireEvent.click(generate);
+  await emit(output, success);
+  change("Follow-up question", "What about scaling?");
+  fireEvent.click(document.querySelector(".nextComposer .send")!);
+  expect(fetchFn).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(String(fetchFn.mock.calls[1][1]?.body)).question).toBe("What about scaling?");
+  expect((screen.getByLabelText("Decision question") as HTMLTextAreaElement).value).toBe("What about scaling?");
+  expect(screen.queryByText("Example decision brief")).toBeNull();
+  expect(screen.getByText("Cancel")).toBeTruthy();
 });

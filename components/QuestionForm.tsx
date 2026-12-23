@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { limits, ResearchInputSchema, type ResearchInput } from "../lib/research/models";
+import { limits, ResearchInputSchema, type ResearchInput, type DecisionBrief } from "../lib/research/models";
 import Icon from "./Icon";
 
 const examples = [
@@ -8,21 +8,28 @@ const examples = [
   ["database", "PostgreSQL with pgvector or a separate vector store?", "Should a small SaaS use PostgreSQL with pgvector instead of a separate vector store?"],
 ] as const;
 
-export function Privacy() {
+export function Privacy({ footer }: { footer?: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="hint privacy">
-      <p>Your question is sent to search and AI providers to build the brief. Don&apos;t share private code or secrets.{" "}
+    <>
+      {footer && <nav aria-label="Footer">{footer}
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>Privacy</button>
-      </p>
-      {open && <p className="disclosure">Tavily receives your question and options. Gemini receives these, your context and source snippets.
+      </nav>}
+      <div className="hint privacy">
+        <p>Your question is sent to search and AI providers to build the brief. Don&apos;t share private code or secrets.{" "}
+          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>Privacy</button>
+        </p>
+        {open && <p className="disclosure">Tavily receives your question and options. Gemini receives these, your context and source snippets.
         Google may use free-tier prompts and responses to improve its products. Avoid private material.</p>}
-    </div>
+      </div>
+    </>
   );
 }
 
 type Props = {
-  initialQuestion?: string;
+  cancel?: () => void;
+  initial?: ResearchInput;
+  followUp?: DecisionBrief;
   demo: boolean;
   limited: boolean;
   run: (input: ResearchInput) => void;
@@ -31,11 +38,11 @@ type Props = {
   locked: boolean;
 };
 
-export default function QuestionForm({ initialQuestion = "", demo, limited, run, error, retry, locked }: Props) {
-  const [question, setQuestion] = useState(initialQuestion);
-  const [context, setContext] = useState("");
-  const [options, setOptions] = useState("");
-  const [expanded, setExpanded] = useState(false);
+export default function QuestionForm({ initial, followUp, cancel, demo, limited, run, error, retry, locked }: Props) {
+  const [question, setQuestion] = useState(initial?.question ?? "");
+  const [context, setContext] = useState(initial?.context ?? "");
+  const [options, setOptions] = useState(initial?.options?.join(", ") ?? "");
+  const [expanded, setExpanded] = useState(!!(initial?.options || initial?.context));
   const field = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const input = field.current!;
@@ -48,6 +55,17 @@ export default function QuestionForm({ initialQuestion = "", demo, limited, run,
     return () => window.removeEventListener("resize", fit);
   }, [question, locked]);
 
+  const id = followUp ? "follow-up" : "question";
+  const suggestions = followUp ? [...new Set([
+    followUp.changeConditions[0], followUp.nextSteps[0], followUp.changeConditions[1], followUp.nextSteps[1],
+  ].filter(Boolean))].slice(0, 3) : [];
+
+  function fill(text: string) {
+    setQuestion(text);
+    field.current?.focus({ preventScroll: true });
+    field.current?.scrollIntoView?.({ block: followUp ? "center" : "nearest" });
+  }
+
   const parsed = ResearchInputSchema.safeParse({
     question,
     context: context || undefined,
@@ -58,19 +76,33 @@ export default function QuestionForm({ initialQuestion = "", demo, limited, run,
 
   return (
     <>
+      {followUp && (
+        <section className="followUps">
+          <h3>Ask next</h3>
+          {suggestions.map(text => (
+            <button type="button" key={text} onClick={() => {
+              const next = `${followUp.question} How would this affect the decision? ${text}`;
+              fill(next.length <= limits.question ? next : text.slice(0, limits.question));
+            }}>{text}<Icon name="link" /></button>
+          ))}
+        </section>
+      )}
       <form className="composer" autoComplete="off" onSubmit={event => {
         event.preventDefault();
         if (ready) run(parsed.data);
       }}>
         <fieldset disabled={locked}>
-          <label className="sr-only" htmlFor="question">Decision question</label>
-          <div className="questionBar">
-            <textarea ref={field} id="question" autoFocus={!!initialQuestion} maxLength={limits.question} rows={1}
-              required value={question} placeholder="Ask a technical decision question..."
+          <label className="sr-only" htmlFor={id}>{followUp ? "Follow-up question" : "Decision question"}</label>
+          <div className={cancel ? "questionBar busy" : "questionBar"}>
+            <textarea ref={field} id={id} className="questionInput" maxLength={limits.question} rows={1}
+              required value={question} placeholder={followUp ? "Ask a follow-up question..." : "Ask a technical decision question..."}
               onChange={event => setQuestion(event.target.value)} />
-            <button className="primary" disabled={!ready} aria-label={retry ? "Retry" : "Generate brief"}>
-              <span>{retry ? "Retry" : "Generate brief"}</span><Icon name="arrow" />
-            </button>
+            <span className="sendWrap" title={retry ? "Retry" : "Generate brief"}>
+              <button className={retry ? "primary retry" : "primary send"} disabled={!ready}
+                aria-label={retry ? "Retry" : "Generate brief"}>
+                {retry ? "Retry" : <Icon name="up" />}
+              </button>
+            </span>
           </div>
           {question && invalid("question") && <p role="alert">Enter a question of 1–{limits.question} characters.</p>}
           <div className="row">
@@ -97,20 +129,21 @@ export default function QuestionForm({ initialQuestion = "", demo, limited, run,
 
           {error && <p id="outcome" tabIndex={-1} role="alert">{error}</p>}
           {!demo && !limited && <span className="hint">Service unavailable</span>}
-          {!retry && !locked && (
+          {!followUp && !retry && !locked && (
             <div className="examples" role="group" aria-label="Example questions">
               <span>Try:</span>
               {examples.map(([icon, label, text]) => (
-                <button type="button" key={text} title={text} onClick={() => {
-                  setQuestion(text);
-                  field.current?.focus();
-                }}><Icon name={icon} />{label}</button>
+                <button type="button" key={text} title={text} onClick={() => fill(text)}><Icon name={icon} />{label}</button>
               ))}
             </div>
           )}
         </fieldset>
+        {cancel && <button className="cancel" type="button" onClick={cancel}>Cancel</button>}
       </form>
-      <Privacy />
+      {!followUp && <Privacy />}
+      {!followUp && !retry && !locked && (
+        <a className="exampleLink" href="#example">See an example brief <Icon name="down" /></a>
+      )}
     </>
   );
 }

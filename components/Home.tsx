@@ -45,13 +45,25 @@ function toggleTheme() {
 
 const sessionLimit = 10;
 
+function LandingLinks() {
+  return <>
+    <a href="#example">Example</a>
+    <a href="#benchmark">Benchmark</a>
+    <a href="#faq">FAQ</a>
+  </>;
+}
+
+function GitHub() {
+  return <a href={repository} target="_blank" rel="noopener noreferrer">GitHub <Icon name="link" /></a>;
+}
+
 export default function Home({ demo = false, local = false }: { demo?: boolean; local?: boolean }) {
   const [runs, setRuns] = useState(0);
   const limited = runs >= sessionLimit;
   const [run, setRun] = useState<Run>();
   const [error, setError] = useState("");
   const [active, setActive] = useState("");
-  const [form, setForm] = useState({ id: 0, question: "" });
+  const [form, setForm] = useState<{ id: number; input?: ResearchInput }>({ id: 0 });
   const pending = useRef<AbortController | null>(null);
   const lastInput = useRef<ResearchInput | null>(null);
   const running = run && !run.result && !run.interrupted;
@@ -125,12 +137,20 @@ export default function Home({ demo = false, local = false }: { demo?: boolean; 
     }
   }
 
-  function reset(question = "") {
+  function askNext(input: ResearchInput) {
+    setForm(previous => ({ id: previous.id + 1, input }));
+    void start(input);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  function reset() {
+    pending.current?.abort();
+    pending.current = null;
     lastInput.current = null;
     setRun(undefined);
     setError("");
     setActive("");
-    setForm(previous => ({ id: previous.id + 1, question }));
+    setForm(previous => ({ id: previous.id + 1 }));
     window.scrollTo(0, 0);
   }
 
@@ -145,17 +165,16 @@ export default function Home({ demo = false, local = false }: { demo?: boolean; 
     <>
       <header>
         <div className="row containerInner">
-          <div className="wordmark">
+          <button className="wordmark" type="button" onClick={() => run ? reset() : window.scrollTo(0, 0)}>
             <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true">
               <rect width="24" height="24" rx="6" fill="#4F46E5" />
               <path d="M7.5 5H5v14h2.5M16.5 5H19v14h-2.5M8 12l2.8 2.8L16 9.2" fill="none" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
             Decidra
-          </div>
+          </button>
           <div className="row headerTools">
-            <a href={repository} target="_blank" rel="noopener noreferrer">
-              GitHub <Icon name="link" />
-            </a>
+            {!run && <nav aria-label="Sections"><LandingLinks /></nav>}
+            <GitHub />
             <button type="button" className="themeToggle" onClick={toggleTheme}>
               <span className="toDark"><Icon name="moon" /><span className="sr-only">Dark mode</span></span>
               <span className="toLight"><Icon name="sun" /><span className="sr-only">Light mode</span></span>
@@ -167,24 +186,23 @@ export default function Home({ demo = false, local = false }: { demo?: boolean; 
         {!run && <div className="intro">
           <p className="eyebrow">Decision briefs for engineers</p>
           <h1>Make the call. Check the evidence.</h1>
-          <p>Ask a migration, library, or architecture question. Decidra searches current sources and returns a recommendation where every claim links to its evidence, and flags what it can&apos;t verify.</p>
         </div>}
         {limited && !running && <p role="status" className="notice partial">
           Demo session limit reached ({sessionLimit} runs). Refresh to start a new session.
         </p>}
         <div className="entry">
           <QuestionForm demo={demo || local} limited={limited} key={form.id}
-            initialQuestion={form.question} run={start} retry={retry} locked={!!run && !retry} error={error} />
+            initial={form.input} cancel={running ? () => interrupt("Run cancelled.") : undefined}
+            run={start} retry={retry} locked={!!run && !retry} error={error} />
         </div>
         {run && (
           <div className="row toolbar">
             <h1>{running ? "Research in progress" : run.output ? "Decision brief" : "Research stopped"}</h1>
-            {running ? <button onClick={() => interrupt("Run cancelled.")}>Cancel</button>
-              : <button onClick={() => reset()}><Icon name="plus" /> New decision</button>}
+            {!running && <button onClick={reset}><Icon name="plus" /> New decision</button>}
           </div>
         )}
         {run ? <>
-          <ProgressSteps provider="gemini" progress={run.progress} result={run.result} interrupted={run.interrupted} />
+          <ProgressSteps progress={run.progress} result={run.result} interrupted={run.interrupted} />
           {run.result?.status === "partial" && (
             <button disabled={limited} className="textButton" onClick={() => {
               if (lastInput.current) void start(lastInput.current);
@@ -194,20 +212,23 @@ export default function Home({ demo = false, local = false }: { demo?: boolean; 
             <div className="results">
               {run.output && <BriefView {...run.output} cite={cite}
                 reviewed={run.result?.status === "success" ||
-                  (run.result?.status === "partial" && run.result.errorCode === "insufficient_evidence")}
-                followUp={running || limited ? undefined : reset} />}
+                  (run.result?.status === "partial" && run.result.errorCode === "insufficient_evidence")} />}
               {!!run.sources.length && <SourceList sources={run.sources} active={active} />}
+            </div>
+          )}
+          {run.output && run.result && !limited && (
+            <div className="nextComposer">
+              <QuestionForm demo={demo || local} limited={limited} retry={false} locked={false}
+                followUp={run.output.brief} run={askNext} />
             </div>
           )}
         </> : <Landing active={active} cite={cite} />}
       </main>
       <footer>
         <div className="containerInner">
-          <div className="row">
-            <strong>Decidra — Technical decisions, backed by sources you can check.</strong>
-            <a href={repository} target="_blank" rel="noopener noreferrer">GitHub <Icon name="link" /></a>
-          </div>
-          <Privacy />
+          <strong>Make the call. Check the evidence.</strong>
+          <Privacy footer={<>{!run && <LandingLinks />}<GitHub /></>} />
+          <div className="footerMark" aria-hidden="true">Decidra</div>
         </div>
       </footer>
     </>

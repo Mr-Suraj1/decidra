@@ -1,4 +1,4 @@
-import { limits, type DecisionBrief, type Finding } from "../lib/research/models";
+import type { DecisionBrief, Finding } from "../lib/research/models";
 import FlaggedClaims from "./UnsupportedClaims";
 import Icon from "./Icon";
 
@@ -37,15 +37,10 @@ export function Summary({ brief, cite, preview }: {
   );
 }
 
-export default function BriefView({ brief, markdown, cite, reviewed, followUp }: {
+export default function BriefView({ brief, markdown, cite, reviewed }: {
   brief: DecisionBrief; markdown: string; cite: (id: string) => void;
   reviewed: boolean;
-  followUp?: (question: string) => void;
 }) {
-  const suggestions = [...new Set([
-    brief.changeConditions[0], brief.nextSteps[0], brief.changeConditions[1], brief.nextSteps[1],
-  ].filter(Boolean))].slice(0, 3);
-
   return (
     <article className="brief">
       <h2>{brief.question}</h2>
@@ -58,17 +53,6 @@ export default function BriefView({ brief, markdown, cite, reviewed, followUp }:
       <button className="primary" onClick={() => download(markdown)}>
         <Icon name="download" /> Download Markdown
       </button>
-      {followUp && suggestions.length > 0 && (
-        <section className="followUps">
-          <h3>Ask next</h3>
-          {suggestions.map(text => {
-            const question = `${brief.question} How would this affect the decision? ${text}`;
-            return <button type="button" key={text} onClick={() => followUp(
-              question.length <= limits.question ? question : text.slice(0, limits.question)
-            )}>{text}<Icon name="arrow" /></button>;
-          })}
-        </section>
-      )}
     </article>
   );
 }

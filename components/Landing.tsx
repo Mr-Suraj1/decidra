@@ -1,4 +1,5 @@
 import { useState } from "react";
+import ProductDemo from "./ProductDemo";
 import Icon from "./Icon";
 import { Summary } from "./BriefView";
 import SourceList from "./SourceList";
@@ -6,12 +7,6 @@ import FlaggedClaims from "./UnsupportedClaims";
 import { example } from "./example";
 
 export const repository = "https://github.com/Mr-Suraj1/decidra";
-
-const steps = [
-  ["Ask a decision question", "Describe a technical choice and any constraints."],
-  ["We search and collect sources", "Decidra searches the web and assigns each source a stable ID."],
-  ["You get a cited brief", "Check citations [S1]–[S10] and see unsupported claims flagged."],
-];
 
 const questions = [
   ["How is this different from Perplexity or ChatGPT?",
@@ -33,18 +28,8 @@ export default function Landing({ active, cite }: { active: string; cite: (id: s
   const [preview, setPreview] = useState("");
   return (
     <>
-      <section className="how">
-        <h2>How it works</h2>
-        <ol>
-          {steps.map(([title, detail], i) => (
-            <li key={title}>
-              <span aria-hidden="true">{i + 1}</span>
-              <div><h3>{title}</h3><p>{detail}</p></div>
-            </li>
-          ))}
-        </ol>
-      </section>
-      <section className="sample">
+      <ProductDemo />
+      <section className="sample" id="example" tabIndex={-1}>
         <p className="eyebrow">Example decision brief</p>
         <h2>{example.question}</h2>
         <div className="results">
@@ -55,7 +40,7 @@ export default function Landing({ active, cite }: { active: string; cite: (id: s
           <SourceList sources={example.sources} active={active} preview={preview} />
         </div>
       </section>
-      <section className="metrics" aria-label="Benchmark results">
+      <section className="metrics" id="benchmark" tabIndex={-1} aria-label="Benchmark results">
         <dl>
           {metrics.map(([number, label]) => (
             <div key={number}><dt>{label}</dt><dd>{number}</dd></div>
@@ -63,7 +48,7 @@ export default function Landing({ active, cite }: { active: string; cite: (id: s
         </dl>
         <p>Measured on a 20-question benchmark. Full methodology in the <a href={repository + "#evaluation"}>README</a>.</p>
       </section>
-      <section className="faq">
+      <section className="faq" id="faq" tabIndex={-1}>
         <h2>Frequently asked questions</h2>
         {questions.map(([question, answer]) => (
           <details key={question}>

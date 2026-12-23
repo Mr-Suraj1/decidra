@@ -3,7 +3,10 @@ import { headers } from "next/headers";
 import localFont from "next/font/local";
 import "./globals.css";
 
-const inter = localFont({ src: "./fonts/files/inter-latin-wght-normal.woff2", weight: "100 900" });
+const geist = localFont({ src: "./fonts/files/Geist-Variable.woff2", weight: "100 900" });
+const mono = localFont({
+  src: "./fonts/files/GeistMono-Variable.woff2", weight: "100 900", variable: "--geist-mono",
+});
 
 export const metadata: Metadata = {
   title: "Decidra | Technical decision briefs",
@@ -23,7 +26,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             ? theme : "light";
         })()`}</script>
       </head>
-      <body className={inter.className}>{children}</body>
+      <body className={`${geist.className} ${mono.variable}`}>{children}</body>
     </html>
   );
 }
