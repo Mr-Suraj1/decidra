@@ -121,9 +121,11 @@ export async function evaluate(dir: string, dry: boolean, keys: Keys, transport?
     }
     let quota = false;
     let calls = 0;
-    async function sender(id: string): Promise<typeof fetch> {
+    async function sender(id: string, stage: "pipeline" | "plain"): Promise<typeof fetch> {
       if (dry) return offline(id);
       if (calls++ && !transport) await delay(5000);
+      // The baseline handles transient 429s itself. Only latch quota after it gives up.
+      if (stage === "plain") return transport ?? fetch;
       return async (url, init) => {
         if (quota) return new Response(null, { status: 429 });
         const response = await (transport ?? fetch)(url, init);
@@ -137,7 +139,7 @@ export async function evaluate(dir: string, dry: boolean, keys: Keys, transport?
       const index = rows.findIndex(r => r.id === topic.id);
       const old = rows[index];
       if (old && (!retryFailed || old.terminal.status !== "failed")) continue;
-      const row: Result = await measure(topic, dry, keys, await sender(topic.id));
+      const row: Result = await measure(topic, dry, keys, await sender(topic.id, "pipeline"));
       if (old?.terminal.status === "failed") {
         row.previousFailures = [...(old.previousFailures ?? []), {
           date: old.date, stage: old.terminal.stage, code: old.terminal.errorCode,
@@ -153,9 +155,10 @@ export async function evaluate(dir: string, dry: boolean, keys: Keys, transport?
       if (quota || answers.has(topic.id)) continue;
       let answer: string;
       try {
-        answer = await plainAnswer(topic.question, keys.geminiKey, await sender(topic.id));
+        answer = await plainAnswer(topic.question, keys.geminiKey, await sender(topic.id, "plain"));
       } catch (error) {
         if (!(error instanceof PlainError)) throw error;
+        quota = error.code === "provider_rate_limited";
         diagnostics.push({ id: topic.id, stage: "plain", code: error.code, httpStatus: error.httpStatus });
         checkpoint();
         if (quota || error.code === "invalid_api_key") break;

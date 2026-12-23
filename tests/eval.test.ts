@@ -17,6 +17,7 @@ function workspace() {
 }
 afterEach(() => {
   for (const dir of temporary.splice(0)) rmSync(dir, { recursive: true, force: true });
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -125,8 +126,14 @@ test("retry targets only failed briefs and missing plain answers, retaining fail
 test("plain failure is sanitized and independent pending items can finish", async () => {
   const dir = workspace();
   await seed(dir);
-  const send = vi.fn(offline("q01")).mockResolvedValueOnce(new Response(keys.geminiKey + topics[4].question, { status: 503 }));
-  const { summary } = await evaluate(dir, false, keys, send);
+  vi.useFakeTimers();
+  const send = vi.fn(offline("q01"));
+  for (let i = 0; i < 4; i++) {
+    send.mockResolvedValueOnce(new Response(keys.geminiKey + topics[4].question, { status: 503 }));
+  }
+  const run = evaluate(dir, false, keys, send);
+  await vi.runAllTimersAsync();
+  const { summary } = await run;
   expect(summary.issues).toContainEqual({ id: "q05", stage: "plain", code: "provider_unavailable", httpStatus: 503 });
   expect(summary.pendingPlain).toEqual(["q05"]);
   expect(summary.issues[0]).toMatchObject({ id: "q02", stage: "synthesis", code: "provider_unavailable" });
@@ -146,10 +153,18 @@ test("a blocked output path reports storage, not a provider failure", async () =
   expect(saved.issues.at(-1)).toMatchObject({ id: "q05.plain", stage: "output" });
 });
 
-test.each([[403, "invalid_api_key"], [429, "provider_rate_limited"], [500, "provider_unavailable"]] as const)(
-  "plain HTTP %i has a safe code", async (status, code) => {
-    await expect(plainAnswer("private", keys.geminiKey, async () => new Response("private", { status })))
+test.each([
+  [400, "provider_rejected", 1], [401, "invalid_api_key", 1], [403, "invalid_api_key", 1],
+  [429, "provider_rate_limited", 4], [500, "provider_unavailable", 4], [503, "provider_unavailable", 4],
+] as const)(
+  "plain HTTP %i has a safe code and bounded attempts", async (status, code, count) => {
+    vi.useFakeTimers();
+    const send = vi.fn(async () => new Response("private", { status }));
+    const result = expect(plainAnswer("private", keys.geminiKey, send))
       .rejects.toMatchObject({ code, httpStatus: status });
+    await vi.runAllTimersAsync();
+    await result;
+    expect(send).toHaveBeenCalledTimes(count);
   },
 );
 
@@ -159,4 +174,53 @@ test("plain protocol errors are distinct from access and storage", async () => {
   await expect(plainAnswer("private", keys.geminiKey, async () => Response.json({
     candidates: [{ finishReason: "STOP", content: { parts: [{ text: "See [1]" }] } }],
   }))).rejects.toMatchObject({ code: "plain_citations" });
+});
+
+test("q09-only resume retries real transport after 503 and 429 at 5, 15 and 30 seconds", async () => {
+  const dir = workspace();
+  await seed(dir);
+  await evaluate(dir, false, keys, offline("q01"), true);
+  rmSync(join(dir, "q09.plain.json"));
+  const existing = [...topics.map(t => t.id), ...subset.filter(t => t.id !== "q09").map(t => t.id + ".plain")];
+  const snapshot = () => existing.map(name => readFileSync(join(dir, name + ".json"), "utf8"));
+  const before = snapshot();
+  vi.useFakeTimers();
+  const times: number[] = [];
+  const start = Date.now();
+  const send = vi.fn<typeof fetch>(async (url, init) => {
+    times.push(Date.now() - start);
+    const status = [503, 429, 503][times.length - 1];
+    return status ? new Response(null, { status }) : offline("q09")(url, init);
+  });
+  const run = evaluate(dir, false, keys, send, true);
+  await vi.runAllTimersAsync();
+  const { quota, summary } = await run;
+  expect(times).toEqual([0, 5000, 20000, 50000]);
+  expect(quota).toBe(false);
+  expect(summary.pendingPlain).toEqual([]);
+  expect(summary.plainAnswers).toBe(5);
+  expect(snapshot()).toEqual(before);
+  for (const [, init] of send.mock.calls) {
+    expect(JSON.parse(String(init?.body)).contents[0].parts[0].text === topics[8].question).toBe(true);
+  }
+});
+
+test("persistent plain 429 pauses pending items after the final retry", async () => {
+  const dir = workspace();
+  await seed(dir);
+  vi.useFakeTimers();
+  const send = vi.fn(async () => new Response(null, { status: 429 }));
+  const run = evaluate(dir, false, keys, send);
+  await vi.runAllTimersAsync();
+  const { quota, summary } = await run;
+  expect(send).toHaveBeenCalledTimes(4);
+  expect(quota).toBe(true);
+  expect(summary.pendingPlain).toEqual(["q05", "q09", "q13", "q17"]);
+  expect(summary.issues).toContainEqual({ id: "q05", stage: "plain", code: "provider_rate_limited", httpStatus: 429 });
+});
+
+test("plain output validation never retries", async () => {
+  const send = vi.fn(async () => Response.json({ candidates: [] }));
+  await expect(plainAnswer("private", keys.geminiKey, send)).rejects.toMatchObject({ code: "plain_incomplete" });
+  expect(send).toHaveBeenCalledTimes(1);
 });

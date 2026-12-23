@@ -9,7 +9,23 @@ export class PlainError extends Error {
   constructor(readonly code: PlainCode, readonly httpStatus?: number) { super(code); }
 }
 
+const backoffMs = [5_000, 15_000, 30_000];
+
 export async function plainAnswer(question: string, key: string, send: typeof fetch) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await requestOnce(question, key, send);
+    } catch (error) {
+      if (!(error instanceof PlainError) || attempt >= backoffMs.length) throw error;
+      const retryable = error.code === "provider_unavailable" ||
+        (error.code === "provider_rate_limited" && error.httpStatus === 429);
+      if (!retryable) throw error;
+      await new Promise(resolve => setTimeout(resolve, backoffMs[attempt]));
+    }
+  }
+}
+
+async function requestOnce(question: string, key: string, send: typeof fetch) {
   const timeout = AbortSignal.timeout(60_000);
   let response: Response;
   try {
@@ -25,6 +41,7 @@ export async function plainAnswer(question: string, key: string, send: typeof fe
     throw new PlainError(timeout.aborted ? "provider_timeout" : "provider_unavailable");
   }
   if (!response.ok) {
+    void response.body?.cancel().catch(() => {});
     const status = response.status;
     const code = [401, 403].includes(status) ? "invalid_api_key"
       : [402, 429, 432].includes(status) ? "provider_rate_limited"
