@@ -243,3 +243,41 @@ test("S10 stays in a single-line badge and its citation highlights the source", 
   expect(link.getAttribute("aria-current")).toBe("true");
   expect(link.scrollIntoView).toHaveBeenCalledOnce();
 });
+
+test("landing page presents the decision form without credentials or selectors", () => {
+  setup();
+  expect(screen.getByRole("heading", { level: 1 }).textContent)
+    .toBe("Technical decisions, backed by sources you can check.");
+  expect(screen.getByRole("textbox", { name: "Decision question" })).toBeTruthy();
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(document.querySelector('input[type="password"]')).toBeNull();
+});
+
+test("timeline shows only streamed durations and real workflow stages", async () => {
+  const { generate, fill, emit } = setup();
+  fill();
+  fireEvent.click(generate);
+  const steps = screen.getByRole("list", { name: "Research progress" });
+  expect(Array.from(steps.querySelectorAll("strong"), e => e.textContent))
+    .toEqual(["Search the web", "Draft the brief", "Verify findings"]);
+  expect(steps.querySelectorAll(".running").length).toBe(0);
+  await emit({ type: "stage_started", stage: "search" },
+    { type: "stage_completed", stage: "search", durationMs: 1270 },
+    { type: "stage_started", stage: "synthesis" });
+  expect(steps.querySelector(".completed")?.textContent).toContain("1.27s");
+  expect(steps.querySelector(".running strong")?.textContent).toBe("Draft the brief");
+  expect(steps.querySelector(".pending strong")?.textContent).toBe("Verify findings");
+});
+
+test.each(["changeConditions", "nextSteps"])("follow-up from %s prefills a fresh question without submitting", async field => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  const { generate, fill, emit, fetchFn } = setup();
+  fill();
+  fireEvent.click(generate);
+  await emit({ ...output, brief: { ...brief, [field]: ["Measure migration time"] } }, success);
+  fireEvent.click(screen.getByRole("button", { name: "Measure migration time" }));
+  const input = screen.getByLabelText("Decision question") as HTMLTextAreaElement;
+  expect(input.value).toContain("Measure migration time");
+  expect(document.activeElement).toBe(input);
+  expect(fetchFn).toHaveBeenCalledTimes(1);
+});

@@ -50,7 +50,7 @@ export default function Home({ demo = false, local = false }: { demo?: boolean; 
   const [run, setRun] = useState<Run>();
   const [error, setError] = useState("");
   const [active, setActive] = useState("");
-  const [formId, setFormId] = useState(0);
+  const [form, setForm] = useState({ id: 0, question: "" });
   const pending = useRef<AbortController | null>(null);
   const lastInput = useRef<ResearchInput | null>(null);
   const running = run && !run.result && !run.interrupted;
@@ -124,12 +124,12 @@ export default function Home({ demo = false, local = false }: { demo?: boolean; 
     }
   }
 
-  function reset() {
+  function reset(question = "") {
     lastInput.current = null;
     setRun(undefined);
     setError("");
     setActive("");
-    setFormId(id => id + 1);
+    setForm(previous => ({ id: previous.id + 1, question }));
     window.scrollTo(0, 0);
   }
 
@@ -144,50 +144,50 @@ export default function Home({ demo = false, local = false }: { demo?: boolean; 
     <>
       <header className="row">
         <div className="wordmark"><span aria-hidden="true" />Decidra</div>
-        <button type="button" className="themeToggle" onClick={toggleTheme}>
-          <span className="toDark"><Icon name="moon" />Dark mode</span>
-          <span className="toLight"><Icon name="sun" />Light mode</span>
-        </button>
+        <div className="row headerTools">
+          <a href="https://github.com/Mr-Suraj1/decidra" target="_blank" rel="noopener noreferrer">
+            GitHub <Icon name="link" />
+          </a>
+          <button type="button" className="themeToggle" onClick={toggleTheme}>
+            <span className="toDark"><Icon name="moon" /><span className="sr-only">Dark mode</span></span>
+            <span className="toLight"><Icon name="sun" /><span className="sr-only">Light mode</span></span>
+          </button>
+        </div>
       </header>
       <main className={run ? "workspace" : ""}>
-        <div className="intro">
-          <h1>Technical decisions,<br /> backed by <em>sources you can check.</em></h1>
-          {!run && <p>Ask a question. Get a recommendation, trade-offs and the evidence behind each finding.</p>}
-        </div>
+        {!run && <div className="intro">
+          <h1>Technical decisions, backed by <br /><em>sources you can check.</em></h1>
+          <p>Turn a technical question into a decision brief with cited reasons, risks and next steps.</p>
+        </div>}
         {limited && !running && <p role="status" className="notice partial">
           Demo session limit reached ({sessionLimit} runs). Refresh to start a new session.
         </p>}
-        {run && <>
+        {run && (
           <div className="row toolbar">
-            <h2>{running ? "Research in progress" : run.output ? "Decision brief" : "Research stopped"}</h2>
+            <h1>{running ? "Research in progress" : run.output ? "Decision brief" : "Research stopped"}</h1>
             {running ? <button onClick={() => interrupt("Run cancelled.")}>Cancel</button>
-              : <button onClick={reset}><Icon name="plus" /> New decision</button>}
+              : <button onClick={() => reset()}><Icon name="plus" /> New decision</button>}
           </div>
-          <ProgressSteps provider="gemini" progress={run.progress} result={run.result} interrupted={run.interrupted} />
-          {run.result?.status === "partial" && (
-            <button disabled={limited} className="textButton" onClick={() => {
-              if (lastInput.current) void start(lastInput.current);
-            }}>Retry</button>
-          )}
-        </>}
+        )}
         <div className={run ? "results" : "entry"}>
           <div className="min-w-0">
+            {run && <>
+              <ProgressSteps provider="gemini" progress={run.progress} result={run.result} interrupted={run.interrupted} />
+              {run.result?.status === "partial" && (
+                <button disabled={limited} className="textButton" onClick={() => {
+                  if (lastInput.current) void start(lastInput.current);
+                }}>Retry</button>
+              )}
+            </>}
             <div hidden={!!run && !retry}>
-              <QuestionForm demo={demo || local} limited={limited} key={formId} run={start}
+              <QuestionForm demo={demo || local} limited={limited} key={form.id} initialQuestion={form.question} run={start}
                 retry={retry} running={!!running} error={error} />
             </div>
-            {run?.output && <BriefView {...run.output} cite={cite} />}
-            {running && !run.output && <p className="waiting">Your brief will appear here after verification.</p>}
+            {run?.output && <BriefView {...run.output} cite={cite} followUp={running || limited ? undefined : reset} />}
           </div>
           {!!run?.sources.length && <SourceList sources={run.sources} active={active} />}
         </div>
       </main>
-      <footer className="row">
-        <span>Decidra · Source-backed decision briefs for developers</span>
-        <a href="https://github.com/Mr-Suraj1/decidra" target="_blank" rel="noopener noreferrer">
-          GitHub <Icon name="link" />
-        </a>
-      </footer>
     </>
   );
 }

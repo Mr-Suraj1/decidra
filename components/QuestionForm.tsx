@@ -9,6 +9,7 @@ const examples = [
 ] as const;
 
 type Props = {
+  initialQuestion?: string;
   demo: boolean;
   limited: boolean;
   run: (input: ResearchInput) => void;
@@ -17,8 +18,8 @@ type Props = {
   running: boolean;
 };
 
-export default function QuestionForm({ demo, limited, run, error, retry, running }: Props) {
-  const [question, setQuestion] = useState("");
+export default function QuestionForm({ initialQuestion = "", demo, limited, run, error, retry, running }: Props) {
+  const [question, setQuestion] = useState(initialQuestion);
   const [context, setContext] = useState("");
   const [options, setOptions] = useState("");
   const [expanded, setExpanded] = useState(false);
@@ -37,16 +38,16 @@ export default function QuestionForm({ demo, limited, run, error, retry, running
         if (ready) run(parsed.data);
       }}>
         <div className="row">
-          <label htmlFor="question">Decision question</label>
+          <label htmlFor="question"><Icon name="search" />Decision question</label>
           <span className="counter">{question.length}/{limits.question}</span>
         </div>
-        <textarea id="question" maxLength={limits.question} rows={2} required value={question}
+        <textarea id="question" autoFocus={!!initialQuestion} maxLength={limits.question} rows={2} required value={question}
           placeholder="What technical decision are you weighing?"
           onChange={event => setQuestion(event.target.value)} />
         {question && invalid("question") && <p role="alert">Enter a question of 1–{limits.question} characters.</p>}
         <button type="button" className="details textButton" aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}>
-          <Icon name={expanded ? "down" : "plus"} /> Context and options <span>Optional</span>
+          <Icon name={expanded ? "down" : "plus"} /> Context and options
         </button>
         <div hidden={!expanded}>
           <label>Context
@@ -70,10 +71,8 @@ export default function QuestionForm({ demo, limited, run, error, retry, running
             {retry ? "Retry" : "Generate decision brief"} <Icon name="arrow" />
           </button>
         </div>
-        <p className="hint privacy">Tavily receives your question and options. Gemini receives these, your context and source snippets.
-          Google may use free-tier prompts and responses to improve its products. Avoid private material.</p>
       </form>
-      {!retry && <>
+      {!retry && (
         <section className="examples">
           <h2>Try an example</h2>
           {examples.map(([icon, label, text]) => (
@@ -83,12 +82,9 @@ export default function QuestionForm({ demo, limited, run, error, retry, running
             }}><Icon name={icon} />{label}</button>
           ))}
         </section>
-        <ol className="how" aria-label="How it works">
-          <li><Icon name="search" />Search the web</li>
-          <li><Icon name="draft" />Draft a cited brief</li>
-          <li><Icon name="verify" />Verify every finding</li>
-        </ol>
-      </>}
+      )}
+      <p className="hint privacy"><Icon name="verify" /><span>Tavily receives your question and options. Gemini receives these, your context and source snippets.
+        Google may use free-tier prompts and responses to improve its products. Avoid private material.</span></p>
     </>
   );
 }
