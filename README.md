@@ -24,6 +24,16 @@ Decidra helps engineers decide whether to migrate, adopt a library, or change th
 
 The demo uses shared free-tier quotas. If a provider is unavailable, you can still explore the [saved walkthrough](https://decidra-sooty.vercel.app/#how-it-works). Keep private code, customer data, and secrets out of questions and context.
 
+## Decidra on mobile
+
+<p align="center">
+  <a href="docs/mobile-landing.png"><img src="docs/mobile-landing.png" width="31%" alt="Decidra landing page with Start a decision and the interactive walkthrough"></a>
+  <a href="docs/mobile-brief.png"><img src="docs/mobile-brief.png" width="31%" alt="Dark mode decision brief recommending PostgreSQL for invoice reporting, with citation S3"></a>
+  <a href="docs/mobile-sources.png"><img src="docs/mobile-sources.png" width="31%" alt="Sources panel highlighting the blog post cited as S3"></a>
+</p>
+
+*From the landing page to the recommendation and its evidence. Tap any screenshot to see it at full size.*
+
 ## How it works
 
 Decidra runs as one Next.js App Router application on Vercel, built with React, TypeScript, Tailwind CSS, and Zod. Each research request owns a [three-stage pipeline](lib/research/pipeline.ts). Progress streams back to the browser as newline-delimited JSON.
