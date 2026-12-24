@@ -1,10 +1,10 @@
 # Decidra architecture
 
-Decidra is one Next.js application. There is no database, saved research history or background worker. A request owns its stream, deadline and cancellation signal.
+Decidra is one Next.js application. The browser stores up to 30 research conversations in localStorage. The app has no server-side conversation database or background worker. A request owns its stream, deadline and cancellation signal.
 
 ## From question to decision
 
-1. `app/page.tsx` passes availability flags to `components/Home.tsx`. The browser submits a question, optional context and alternatives. `QuestionForm` and the API use the same Zod input contract.
+1. `app/page.tsx` renders the landing page. `app/app/page.tsx` passes availability flags to `components/Home.tsx`. The browser handles recognized small talk locally through `components/intent.ts`. For research follow-ups, `components/chat.ts` appends the previous decision question and a recommendation excerpt to the typed context within the 2,000-character limit. `QuestionForm` and the API use the same Zod input contract.
 2. `app/api/research/route.ts` checks the body size, provider and credentials, applies the IP bucket and streams newline-delimited JSON. `lib/research/pipeline.ts` is the only workflow. A disconnect requests cancellation. The internal deadline is 120 seconds within the route's 300-second budget.
 3. `search.ts` sends the question and options to Tavily. It normalizes HTTP(S) URLs, deduplicates hits, classifies by URL and title, ranks sources and assigns S identifiers. Evidence building is part of the search stage. Fewer than five usable sources produces a failed run with available records. Ranking heuristics cannot establish source authority.
 4. `synthesis.ts` sends structured input and evidence to the writer. `model-provider.ts` adapts schema-constrained requests to Gemini or OpenAI, then Zod checks the returned JSON. `providers.ts` handles timeouts, typed errors and bounded retries. The writer receives snippets, not full pages.
@@ -13,7 +13,7 @@ Decidra is one Next.js application. There is no database, saved research history
 
 ## Outcomes
 
-- Success means verification completed with supported reasons. Human support is still unverified.
+- Success means automated verification completed with supported reasons. The [human review](../README.md#evaluation) covers a sample of benchmark findings only.
 - Partial means a brief exists but review was unavailable or no supported reasons remain. A partial brief may include findings checked only for ID resolution.
 - Failed means the pipeline could not issue a brief. Safe errors and any available sources remain visible. Invalid inputs or missing credentials instead fail before streaming. A streaming HTTP 200 alone does not prove success.
 
